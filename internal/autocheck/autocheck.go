@@ -4,6 +4,8 @@
 package autocheck
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -436,7 +438,9 @@ func (c *Checker) CheckDone(j Job, r engine.Result, err error, now time.Time) Ef
 	c.inflight = ""
 	if err != nil {
 		fx.logf("check error %v", err)
-		c.failed[key(j.Sentence)] = now
+		if !errors.Is(err, context.Canceled) { // called off, as for a new engine, says nothing about the sentence
+			c.failed[key(j.Sentence)] = now
+		}
 		c.nextJob(&fx)
 		return fx
 	}

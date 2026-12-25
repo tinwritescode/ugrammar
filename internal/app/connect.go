@@ -39,9 +39,7 @@ func (a *App) OpenLink(link string) {
 		return
 	}
 	// The key first: the old one must never reach the license server.
-	if err := a.setAPIKey(key); err != nil {
-		a.notify(i18n.Fill(t.KeySaveFailed, "error", err.Error()))
-	} else {
+	if a.saveAPIKey(key) {
 		a.updateSettings(settings.Patch{"provider": string(settings.OpenAI), "endpoint": licenseEndpoint, "model": Name})
 	}
 	a.OpenPanel()

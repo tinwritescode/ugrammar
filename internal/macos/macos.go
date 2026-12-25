@@ -101,9 +101,6 @@ func (l LoginItem) Set(on bool) error {
 	if err := xml.EscapeText(&exe, []byte(l.exe)); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
-		return err
-	}
 	return atomicfile.Write(l.path, fmt.Appendf(nil, loginPlist, exe.String()))
 }
 

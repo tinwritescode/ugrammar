@@ -442,6 +442,33 @@ func TestNotificationFallsBackToThePopover(t *testing.T) {
 			t.Error("not shown")
 		}
 	})
+	inApp(t, fixes, nil, func(t *testing.T, a *App, d *desk) {
+		d.with(func() { d.muted = true })
+		press(a)
+		until(t, "the fix", d, d.diffUp)
+		a.notify("hello")
+		if !d.diffUp() {
+			t.Error("a fix still being looked at was replaced")
+		}
+	})
+}
+
+// The grant is seen again on every poll; a settings file that cannot be written must not mean a notification each time.
+func TestGrantIsSavedOnce(t *testing.T) {
+	inApp(t, fixes, nil, func(t *testing.T, a *App, d *desk) {
+		a.updateSettings(settings.Patch{"accessibilityEverGranted": false})
+		if err := os.Chmod(a.Dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(a.Dir, 0o700)
+		a.setTrusted(false)
+		for range 5 {
+			a.setTrusted(true)
+		}
+		if len(d.notified) != 1 {
+			t.Error(d.notified)
+		}
+	})
 }
 
 func TestToneMenuRewrites(t *testing.T) {

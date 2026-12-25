@@ -12,6 +12,7 @@ import (
 	"github.com/tinwritescode/ugrammar/internal/i18n"
 	"github.com/tinwritescode/ugrammar/internal/ipc"
 	"github.com/tinwritescode/ugrammar/internal/popover"
+	"github.com/tinwritescode/ugrammar/internal/sentence"
 	"github.com/tinwritescode/ugrammar/internal/settings"
 	"github.com/tinwritescode/ugrammar/internal/text"
 )
@@ -33,9 +34,6 @@ const (
 	WriteFailed     Outcome = "write_failed"
 	Reacted         Outcome = "reacted"
 )
-
-// minWords: shorter selections are not worth a check.
-const minWords = 3
 
 // Deps is the app as a run sees it.
 type Deps interface {
@@ -107,7 +105,7 @@ func (f *Flow) start(d Deps) (sel helper.Selection, done func(), o Outcome) {
 			return sel, done, NoSelection
 		}
 		return sel, done, Skipped
-	case len(text.Fields(sel.Text)) < minWords:
+	case len(text.Fields(sel.Text)) < sentence.MinWords:
 		d.ShowMessage(t.TooShort)
 		d.Rest()
 		return sel, done, TooShort

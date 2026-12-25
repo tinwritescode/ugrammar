@@ -145,6 +145,7 @@ type App struct {
 	// What the menu bar last showed of the checker.
 	checkerSeen checkerView
 	trusted     bool // Accessibility, as last seen
+	grantNoted  bool // the grant was put in the settings, or that failed
 	asked       bool // macOS has shown its own Accessibility prompt since launch
 	hasKey      *bool
 	panel       panel
@@ -316,6 +317,15 @@ func (a *App) setAPIKey(key string) error {
 	return nil
 }
 
+// saveAPIKey is setAPIKey for the user's own doing: a failure is told.
+func (a *App) saveAPIKey(key string) bool {
+	err := a.setAPIKey(key)
+	if err != nil {
+		a.notify(i18n.Fill(a.settings().Strings().KeySaveFailed, "error", err.Error()))
+	}
+	return err == nil
+}
+
 // hasAPIKey asks the Keychain once; a failed read (the helper is still starting) is asked again next time.
 func (a *App) hasAPIKey() bool {
 	a.mu.Lock()
@@ -405,7 +415,11 @@ func (a *App) rest() {
 // notify tells the user something while another app is in front.
 func (a *App) notify(body string) {
 	if !a.Shell.Notify(body) {
-		a.showMessage(body, place.Anchor{})
+		// Not over a fix the user is still looking at.
+		a.showMessageIf(body, place.Anchor{}, func(s *popover.Session) bool {
+			p := s.Showing()
+			return p == nil || p.Kind != ipc.Diff
+		})
 	}
 }
 
@@ -439,14 +453,16 @@ func (a *App) noticeTrust(trusted bool) {
 // news. The status follows, so losing
 // it never goes unnoticed.
 func (a *App) setTrusted(trusted bool) (changed bool) {
-	if trusted && !a.settings().AccessibilityEverGranted {
-		a.updateSettings(settings.Patch{"accessibilityEverGranted": true})
-	}
 	a.mu.Lock()
 	changed = a.trusted != trusted
 	a.trusted = trusted
+	remember := trusted && (changed || !a.grantNoted) // once: this runs on every poll, and saving can fail
+	a.grantNoted = a.grantNoted || trusted
 	settled := a.status != ipc.Checking && a.status != ipc.Failed
 	a.mu.Unlock()
+	if remember && !a.settings().AccessibilityEverGranted {
+		a.updateSettings(settings.Patch{"accessibilityEverGranted": true})
+	}
 	if changed {
 		a.Log("accessibility " + map[bool]string{true: "granted", false: "missing"}[trusted])
 		if settled {

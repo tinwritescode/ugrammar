@@ -1,6 +1,7 @@
 package autocheck
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -391,5 +392,13 @@ func TestInboxLimits(t *testing.T) {
 	r.step(2 * time.Minute)
 	if len(r.Inbox()) != 0 {
 		t.Error("never expires")
+	}
+}
+
+func TestCalledOffCheckIsNotAFailure(t *testing.T) {
+	c := New()
+	c.CheckDone(Job{Sentence: "She dont know."}, engine.Result{}, context.Canceled, time.Now())
+	if len(c.failed) != 0 {
+		t.Error("the sentence would wait out a failure it never had")
 	}
 }

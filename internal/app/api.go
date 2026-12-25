@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/tinwritescode/ugrammar/internal/engine"
-	"github.com/tinwritescode/ugrammar/internal/i18n"
 	"github.com/tinwritescode/ugrammar/internal/ipc"
 	"github.com/tinwritescode/ugrammar/internal/settings"
 )
@@ -70,9 +69,7 @@ func (p *API) SetLaunchAtLogin(on bool) {
 }
 
 func (p *API) SetAPIKey(key string) {
-	if err := p.a.setAPIKey(key); err != nil {
-		p.a.notify(i18n.Fill(p.a.settings().Strings().KeySaveFailed, "error", err.Error()))
-	}
+	p.a.saveAPIKey(key)
 	p.a.refreshMenuBar()
 }
 

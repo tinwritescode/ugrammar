@@ -263,7 +263,9 @@ func textLeaves(_ root: AXUIElement, _ value: String) -> [(el: AXUIElement, star
 
 /// Text, caret and per-range bounds of the focused field, for auto-check and underlines.
 func handleSnapshot(_ id: Any?, _ msg: [String: Any]) {
-    guard axTrusted(), let app = frontmostApp() else { return reply(id, true, ["visible": false]) }
+    // Said outright: auto-check takes any other answer as proof that the permission is there.
+    guard axTrusted() else { return reply(id, false, ["error": "accessibility_not_trusted"]) }
+    guard let app = frontmostApp() else { return reply(id, true, ["visible": false]) }
     let bundle = app.bundleIdentifier ?? ""
     if ((msg["excluded"] as? [String]) ?? []).contains(bundle) { return reply(id, true, ["visible": false]) }
     guard let el = focusedElement() else { return reply(id, true, ["visible": false, "reason": "no_focus"]) }

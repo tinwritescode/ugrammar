@@ -87,8 +87,13 @@ func (a *App) resizePopover(h, w float64) {
 	}
 }
 
-func (a *App) showMessage(message string, at place.Anchor) {
-	ticket, _, _ := a.openPopover(ipc.PopoverPayload{Kind: ipc.Message, Message: message}, at, keys{}, always)
+func (a *App) showMessage(message string, at place.Anchor) { a.showMessageIf(message, at, always) }
+
+func (a *App) showMessageIf(message string, at place.Anchor, allow func(*popover.Session) bool) {
+	ticket, _, shown := a.openPopover(ipc.PopoverPayload{Kind: ipc.Message, Message: message}, at, keys{}, allow)
+	if !shown {
+		return
+	}
 	go func() {
 		a.sleep(messageTime)
 		a.closePopoverIf(ipc.Dismiss, func(s *popover.Session) bool { return s.IsCurrent(ticket) })
