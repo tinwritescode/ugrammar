@@ -31,7 +31,7 @@ var (
 	reactionBlock = regexp.MustCompile(`(?s)<` + tag("reaction") + `>(.*?)(?:</` + tag("reaction") + `>|$)`)
 	notesBlock    = regexp.MustCompile(`(?s)<` + tag("notes") + `>(.*?)(?:</` + tag("notes") + `>|$)`)
 	noteSplit     = regexp.MustCompile(`<[bB][rR]` + text.JSSpaceClass + `*/?>|\n`)
-	noteBullet    = regexp.MustCompile(`^` + text.JSSpaceClass + `*[-*•0-9.)]+` + text.JSSpaceClass + `*`)
+	noteBullet    = regexp.MustCompile(`^` + text.JSSpaceClass + `*(?:[-*•]+|[0-9]+[.)]` + text.JSSpaceClass + `)` + text.JSSpaceClass + `*`)
 	correctedOpen = regexp.MustCompile(`<` + tag("corrected") + `>`)
 	corrected     = regexp.MustCompile(`(?s)<` + tag("corrected") + `>(.*?)</` + tag("corrected") + `>`)
 	fence         = regexp.MustCompile("(?s)^```[a-zA-Z]*\n(.*?)\n?```$")

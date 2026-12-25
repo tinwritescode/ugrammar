@@ -146,6 +146,7 @@ func TestParseNotes(t *testing.T) {
 		"<notes>\n- has → have: chủ ngữ I\n2. a → an: x\n</notes>": {"has → have: chủ ngữ I", "a → an: x"},
 		"<notes>a → b: x<br>c → d: y<BR/>e</notes>":                {"a → b: x", "c → d: y", "e"},
 		"<notes>z\na\nb\nc\nd\ne\nf":                               {"z", "a", "b", "c", "d", "e"},
+		"<notes>3 → three: x\n1.5 → 2.5: y</notes>":                {"3 → three: x", "1.5 → 2.5: y"},
 		"<corrected>x</corrected>":                                 nil,
 	} {
 		if got := parseNotes(raw); !slices.Equal(got, want) {

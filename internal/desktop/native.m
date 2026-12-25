@@ -246,34 +246,36 @@ void ug_drag_file(void *window, const char *path) {
 @end
 
 bool ug_notify(const char *title, const char *body) {
-	if (!NSBundle.mainBundle.bundleIdentifier) return false; // the center throws without one
-	static UGNotifications *delegate;
-	UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-	static dispatch_once_t once;
-	dispatch_once(&once, ^{ center.delegate = delegate = [UGNotifications new]; });
+	@autoreleasepool { // a Go thread has none of its own
+		if (!NSBundle.mainBundle.bundleIdentifier) return false; // the center throws without one
+		static UGNotifications *delegate;
+		UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+		static dispatch_once_t once;
+		dispatch_once(&once, ^{ center.delegate = delegate = [UGNotifications new]; });
 
-	UNMutableNotificationContent *content = [UNMutableNotificationContent new];
-	content.title = str(title);
-	content.body = str(body);
-	UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil];
+		UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+		content.title = str(title);
+		content.body = str(body);
+		UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil];
 
-	__block UNNotificationSettings *settings;
-	dispatch_semaphore_t got = dispatch_semaphore_create(0);
-	[center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *s) {
-		settings = s;
-		dispatch_semaphore_signal(got);
-	}];
-	if (dispatch_semaphore_wait(got, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC))) return false;
-	switch (settings.authorizationStatus) {
-	case UNAuthorizationStatusAuthorized:
-	case UNAuthorizationStatusProvisional:
-		[center addNotificationRequest:request withCompletionHandler:nil];
-		return settings.alertSetting == UNNotificationSettingEnabled || settings.notificationCenterSetting == UNNotificationSettingEnabled;
-	case UNAuthorizationStatusNotDetermined:
-		// The user may take a while; this message is shown another way.
-		[center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL granted, NSError *error) {}];
-		return false;
-	default:
-		return false;
+		__block UNNotificationSettings *settings;
+		dispatch_semaphore_t got = dispatch_semaphore_create(0);
+		[center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *s) {
+			settings = s;
+			dispatch_semaphore_signal(got);
+		}];
+		if (dispatch_semaphore_wait(got, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC))) return false;
+		switch (settings.authorizationStatus) {
+		case UNAuthorizationStatusAuthorized:
+		case UNAuthorizationStatusProvisional:
+			[center addNotificationRequest:request withCompletionHandler:nil];
+			return settings.alertSetting == UNNotificationSettingEnabled || settings.notificationCenterSetting == UNNotificationSettingEnabled;
+		case UNAuthorizationStatusNotDetermined:
+			// The user may take a while; this message is shown another way.
+			[center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL granted, NSError *error) {}];
+			return false;
+		default:
+			return false;
+		}
 	}
 }

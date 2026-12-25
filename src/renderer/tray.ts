@@ -298,7 +298,7 @@ function renderPermissions(items: PermissionStatus[]) {
   if (key === permDrawn) return;
   permDrawn = key;
   $("permissionsView").replaceChildren(...permissionsView(p));
-  pinWhilePending();
+  if (panel.dataset.view === "permissions") pinWhilePending(); // other views have their own reasons to stay up
   resize();
 }
 

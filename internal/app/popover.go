@@ -142,6 +142,9 @@ func (a *App) helperEvent(e helper.Event) {
 
 // toneMenu lets the user pick how to rewrite, over the app they are writing in.
 func (a *App) toneMenu() {
+	if !a.toneMu.TryLock() {
+		return // the menu is open already
+	}
 	a.closePopoverIf(ipc.Later, notLoading)
 	t := a.settings().Strings()
 	items := []MenuItem{{ID: "title", Label: t.RewriteAs, Disabled: true}}
@@ -154,9 +157,6 @@ func (a *App) toneMenu() {
 	}
 	const react = "react"
 	items = append(items, MenuItem{}, MenuItem{ID: react, Label: t.HowItReads})
-	if !a.toneMu.TryLock() {
-		return // the menu is open already
-	}
 	id := a.Shell.PopupMenu(items)
 	a.toneMu.Unlock()
 	switch id {

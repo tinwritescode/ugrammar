@@ -289,11 +289,7 @@ func (a *App) editSettings(edit func(settings.Settings) settings.Patch) {
 		go a.registerHotkeys()
 	}
 	// A running check shows its own status, and an error stays until the engine that made it is replaced.
-	if kind, _ := a.currentStatus(); kind == ipc.Checking || kind == ipc.Failed && !newEngine {
-		a.refreshMenuBar()
-	} else {
-		a.rest()
-	}
+	a.restIf(func(now ipc.StatusKind) bool { return now != ipc.Checking && (now != ipc.Failed || newEngine) })
 }
 
 func (a *App) registerHotkeys() {
@@ -413,18 +409,19 @@ func (a *App) resting() (ipc.StatusKind, string) {
 
 func (a *App) rest() { a.setStatus(a.resting()) }
 
-// clearFailure is rest for a failed status only; one that a hotkey run has just set stays.
-func (a *App) clearFailure() {
+// restIf is rest for a status that may be replaced. It looks and sets in one step: a hotkey run can start any time.
+func (a *App) restIf(may func(now ipc.StatusKind) bool) {
 	kind, message := a.resting()
 	a.mu.Lock()
-	failed := a.status == ipc.Failed
-	if failed {
+	if may(a.status) {
 		a.status, a.statusMessage = kind, message
 	}
 	a.mu.Unlock()
-	if failed {
-		a.refreshMenuBar()
-	}
+	a.refreshMenuBar()
+}
+
+func (a *App) clearFailure() {
+	a.restIf(func(now ipc.StatusKind) bool { return now == ipc.Failed })
 }
 
 // notify tells the user something while another app is in front.
@@ -472,16 +469,14 @@ func (a *App) setTrusted(trusted bool) (changed bool) {
 	a.trusted = trusted
 	remember := trusted && (changed || !a.grantNoted) // once: this runs on every poll, and saving can fail
 	a.grantNoted = a.grantNoted || trusted
-	settled := a.status != ipc.Checking && a.status != ipc.Failed
 	a.mu.Unlock()
 	if remember && !a.settings().AccessibilityEverGranted {
 		a.updateSettings(settings.Patch{"accessibilityEverGranted": true})
 	}
 	if changed {
 		a.Log("accessibility " + map[bool]string{true: "granted", false: "missing"}[trusted])
-		if settled {
-			a.rest()
-		}
+		// A missing permission matters more than an old error.
+		a.restIf(func(now ipc.StatusKind) bool { return now != ipc.Checking && (now != ipc.Failed || !trusted) })
 	}
 	return changed
 }

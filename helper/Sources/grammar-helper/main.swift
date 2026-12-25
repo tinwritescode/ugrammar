@@ -137,31 +137,33 @@ func clipboardCopySelection() -> String? {
         sleepMs(25)
         if pb.changeCount != before { text = pb.string(forType: .string); break }
     }
-    snap.restore(pb)
+    if pb.changeCount != before { snap.restore(pb) }
     return text
 }
 
-/// Pastes over the selection. False, with nothing pasted, if the user left the app in msg meanwhile, or it is too late.
-func clipboardPaste(_ text: String, _ msg: [String: Any]) -> Bool {
+/// Pastes over the selection. Returns why not, with nothing pasted, when that is no longer right.
+func clipboardPaste(_ text: String, _ msg: [String: Any]) -> String? {
     let pb = NSPasteboard.general
     let snap = PasteboardSnapshot(pb)
     pb.clearContents()
     pb.setString(text, forType: .string)
     let ours = pb.changeCount
     sleepMs(150) // let the accept hotkey's modifiers release before pasting
-    let stillThere = inFront(msg) && !expired(msg)
-    if stillThere {
+    let problem = !inFront(msg) ? "focus_changed" : expired(msg) ? "expired" : pb.changeCount != ours ? "clipboard_changed" : nil
+    if problem == nil {
         postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
         sleepMs(500)
     }
     if pb.changeCount == ours { snap.restore(pb) } // else something was copied meanwhile: that is the clipboard now
-    return stillThere
+    return problem
 }
 
-/// Whether the app msg is meant for is the frontmost one.
+/// The app msg is meant for.
+func target(_ msg: [String: Any]) -> pid_t? { (msg["pid"] as? Int).map { pid_t($0) } }
+
 func inFront(_ msg: [String: Any]) -> Bool {
-    guard let pid = msg["pid"] as? Int else { return true }
-    return frontmostApp()?.processIdentifier == pid_t(pid)
+    guard let pid = target(msg) else { return true }
+    return frontmostApp()?.processIdentifier == pid
 }
 
 func expired(_ msg: [String: Any]) -> Bool {
@@ -354,7 +356,7 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
         return reply(id, false, ["error": "bad_args"])
     }
     guard inFront(msg) else { return reply(id, false, ["error": "focus_changed"]) }
-    guard let el = focusedElement(), !isSecure(el), let value = axString(el, kAXValueAttribute as String) else {
+    guard let el = focusedElement(pid: target(msg)), !isSecure(el), let value = axString(el, kAXValueAttribute as String) else {
         return reply(id, false, ["error": "no_field"])
     }
     let u = Array(value.utf16)
@@ -362,12 +364,18 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
         return reply(id, false, ["error": "stale"])
     }
     let oldCaret = selectedRange(el) ?? CFRange(location: loc + len, length: 0)
+    // An app that is slow to answer can use up the time on the way here.
+    guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
+    /// Undoes the selection: the next key typed would replace the whole sentence.
+    func giveUp(_ error: String) {
+        if let c = cfRangeValue(oldCaret.location, oldCaret.length) { AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, c) }
+        reply(id, false, ["error": error])
+    }
     guard let sel = cfRangeValue(loc, len),
           AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, sel) == .success else {
         return reply(id, false, ["error": "range_unsupported"])
     }
-    // An app that is slow to answer can use up the time on the way here.
-    guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
+    guard !expired(msg) else { return giveUp("expired") }
     var method = "ax"
     var applied = AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFTypeRef) == .success
     // Chromium contenteditables (Electron apps, web pages) report success but ignore the write.
@@ -376,7 +384,7 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
         guard selectedRange(el).map({ $0.location == loc && $0.length == len }) ?? false else {
             return reply(id, false, ["error": "range_unsupported"])
         }
-        guard clipboardPaste(text, msg) else { return reply(id, false, ["error": "focus_changed"]) }
+        if let problem = clipboardPaste(text, msg) { return giveUp(problem) }
         guard rangeHolds(el, loc, text) else { return reply(id, false, ["error": "write_ignored"]) }
         method = "clipboard"
     }
@@ -406,7 +414,7 @@ func handleWrite(_ id: Any?, _ msg: [String: Any]) {
     guard let text = msg["text"] as? String else { return reply(id, false, ["error": "missing_text"]) }
     guard inFront(msg) else { return reply(id, false, ["error": "focus_changed"]) }
     let method = (msg["method"] as? String) ?? "ax"
-    if method == "ax", let el = focusedElement(), !isSecure(el) {
+    if method == "ax", let el = focusedElement(pid: target(msg)), !isSecure(el) {
         var settable: DarwinBoolean = false
         if AXUIElementIsAttributeSettable(el, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue {
             guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
@@ -421,8 +429,8 @@ func handleWrite(_ id: Any?, _ msg: [String: Any]) {
             }
         }
     }
-    if let el = focusedElement(), isSecure(el) { return reply(id, false, ["error": "secure_field"]) }
-    guard clipboardPaste(text, msg) else { return reply(id, false, ["error": "focus_changed"]) }
+    if let el = focusedElement(pid: target(msg)), isSecure(el) { return reply(id, false, ["error": "secure_field"]) }
+    if let problem = clipboardPaste(text, msg) { return reply(id, false, ["error": problem]) }
     reply(id, true, ["method": "clipboard"])
 }
 

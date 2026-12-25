@@ -335,6 +335,7 @@ func TestAutoCheckFailureIsShownOnceAndClears(t *testing.T) {
 
 func TestLostAccessibilityIsShown(t *testing.T) {
 	inApp(t, fixes, settings.Patch{"autoCheck": true}, func(t *testing.T, a *App, d *desk) {
+		a.setStatus(ipc.Failed, "an old error")
 		d.with(func() { d.untrusted = true })
 		until(t, "the warning", d, func() bool { return d.bar.title == "ug?" && len(d.notified) == 1 })
 		if p := a.permissions()[0]; p.Granted || !p.Stale {
