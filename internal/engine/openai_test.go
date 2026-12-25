@@ -94,12 +94,12 @@ func TestParseChatBody(t *testing.T) {
 		"\uFEFF" + chat("bom"):                          "bom",
 		"\n data: {\"choices\":[{\"delta\":{\"content\":\"I h\"}}]}\r\n\r\ndata: oops\ndata:{\"choices\":[{\"delta\":{\"content\":\"ave\"}}]}\n\ndata: [DONE]\n": "I have",
 	} {
-		if got, ok := parseChatBody(body); !ok || got != want {
+		if got, _, ok := parseChatBody(body); !ok || got != want {
 			t.Errorf("%q = %q, %v", body, got, ok)
 		}
 	}
 	for _, body := range []string{`{"choices":[{"message":{"content":5}}]}`, `{"choices":[]}`, "data: [DONE]", "null", ""} {
-		if got, ok := parseChatBody(body); ok {
+		if got, _, ok := parseChatBody(body); ok {
 			t.Errorf("%q = %q", body, got)
 		}
 	}

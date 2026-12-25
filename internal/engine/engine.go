@@ -133,9 +133,16 @@ func (u Setup) Engine(timeout time.Duration, purpose Purpose, apiKey string) *En
 	return &Engine{&openAI{endpoint: u.endpoint, model: u.model, apiKey: apiKey, timeout: timeout}}
 }
 
+// Usage is what one call spent, as far as the backend says.
+type Usage struct {
+	Model         string // what really answered, when it is not just the name asked for
+	Input, Output int    // tokens
+	USD           float64
+}
+
 // backend sends one prompt and returns the model's raw reply.
 type backend interface {
-	ask(ctx context.Context, prompt string) (string, error)
+	ask(ctx context.Context, prompt string) (string, Usage, error)
 	// name is how the settings screen confirms a working connection.
 	name() string
 }
@@ -143,16 +150,28 @@ type backend interface {
 type Engine struct{ backend backend }
 
 func (e *Engine) Check(ctx context.Context, r Request) (Result, error) {
-	raw, err := e.backend.ask(ctx, buildPrompt(r))
+	res, _, err := e.Measure(ctx, r)
+	return res, err
+}
+
+// Measure is Check, and what it spent.
+func (e *Engine) Measure(ctx context.Context, r Request) (Result, Usage, error) {
+	raw, usage, err := e.backend.ask(ctx, buildPrompt(r))
 	if err != nil {
-		return Result{}, err
+		return Result{}, usage, err
 	}
-	return finish(r, raw)
+	res, err := finish(r, raw)
+	return res, usage, err
+}
+
+// Ask sends prompt as it is. The app never does; the eval's judge does.
+func (e *Engine) Ask(ctx context.Context, prompt string) (string, Usage, error) {
+	return e.backend.ask(ctx, prompt)
 }
 
 // React describes how text reads to its receiver, in lang.
 func (e *Engine) React(ctx context.Context, text, lang string) (string, error) {
-	raw, err := e.backend.ask(ctx, reactionPrompt(text, lang))
+	raw, _, err := e.backend.ask(ctx, reactionPrompt(text, lang))
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +180,7 @@ func (e *Engine) React(ctx context.Context, text, lang string) (string, error) {
 
 // Test makes a real call and names what answered.
 func (e *Engine) Test(ctx context.Context) (string, error) {
-	if _, err := e.backend.ask(ctx, pingPrompt); err != nil {
+	if _, _, err := e.backend.ask(ctx, pingPrompt); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("Connected (%s)", e.backend.name()), nil

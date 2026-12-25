@@ -80,12 +80,32 @@ Set `PROOFY_DEBUG=1` to log outcomes (never text) to `/tmp/proofy-debug.log`. Li
 - `main.go`: puts the parts together.
 - `internal/app/`: what the app does: the hotkey runs, check-as-you-type, the panel, permissions, updates. It sees macOS only through interfaces, so its tests run the whole app against a fake Mac.
 - `internal/desktop/`: the windows ([Wails](https://wails.io) web views), menu-bar icon, menus and notifications.
-- `internal/engine/`: the OpenAI-compatible and Claude CLI engines. `internal/helper/` talks to the Swift helper; `internal/update/` checks and installs releases.
+- `internal/engine/`: the OpenAI-compatible and Claude CLI engines. `internal/eval/` and `cmd/eval/` measure them. `internal/helper/` talks to the Swift helper; `internal/update/` checks and installs releases.
 - `internal/{settings,history,diff,sentence,text,flow,autocheck,popover,place,i18n,ipc}/`: the platform-free logic. `internal/ipc` also writes `src/shared/bindings.ts` when its test runs.
 - `src/renderer/`: the web UI (popover, tray panel), bundled into `dist/` by `scripts/build.ts`.
 - `helper/`: the Swift sidecar: hotkey, Accessibility read and write, clipboard, Keychain. It speaks JSON lines over stdio.
 
 Claude CLI settings: `claudeModel` defaults to `haiku`; an empty `claudePath` finds `claude` on PATH, `~/.local/bin`, `~/.claude/local` or Homebrew.
+
+</details>
+
+<details>
+<summary><b>Measuring the fixes (evals)</b></summary>
+
+After changing a prompt, or to choose a model, run the golden cases in `evals/cases.jsonl` through the app's own engine:
+
+```bash
+bun run eval -model claude:haiku                                 # one model
+bun run eval -model claude:haiku evals/runs/<earlier run>.json   # next to a saved run, such as one from before the change
+UGRAMMAR_API_KEY=… bun run eval -model openai:<model> -endpoint https://…/v1 -price-in 0.1 -price-out 0.4
+```
+
+It prints a table (mistakes fixed, correct text changed, names and code kept, reasons true and clear, times, price) and every answer that went wrong. Runs are saved in `evals/runs/`, which git ignores.
+
+- The cases are 129 texts: mistakes Vietnamese speakers make, text that is already right, code, names, and traps such as an instruction inside the text. No `good` in a case means the text must come back unchanged.
+- Plain code grades what it can: a known right answer, a name or code lost, correct text changed. A judge model (`-judge`, Claude Opus 5.6 by default) grades other wordings and the Vietnamese reasons. `bun run eval -check-judge` tests the judge itself on answers with known grades.
+- Each share comes with its 95% interval. Two runs whose intervals mostly overlap may differ only by luck.
+- Four calls run at once; use `-parallel 1` for the truest times. The Claude price is the API's; a subscription pays with its usage limit instead.
 
 </details>
 

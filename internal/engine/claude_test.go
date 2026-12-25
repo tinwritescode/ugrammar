@@ -106,7 +106,7 @@ func TestClaudeOutputWithOtherLines(t *testing.T) {
 		`{"type":"system"}` + "\n" + result + "\nbye",
 		`[{"type":"system"},` + result + `]`,
 	} {
-		if got, err := parseClaude([]byte(out), "", true); err != nil || got != "x" {
+		if got, _, err := parseClaude([]byte(out), "", true); err != nil || got != "x" {
 			t.Errorf("%s: %q, %v", out, got, err)
 		}
 	}
@@ -171,5 +171,18 @@ func TestLiveClaude(t *testing.T) {
 	t.Logf("%+v, %v", r, err)
 	if err != nil || r.Corrected != "I have an apple." {
 		t.Fail()
+	}
+}
+
+// npm's claude is a script for the node beside it, and a GUI app's PATH does not reach that folder.
+func TestClaudeFindsWhatItsInstallerPutBesideIt(t *testing.T) {
+	t.Setenv("PATH", "/usr/bin:/bin")
+	e := fakeClaude(t, `cat >/dev/null; beside`)
+	beside := filepath.Join(filepath.Dir(e.backend.(*claudeCLI).path), "beside")
+	if err := os.WriteFile(beside, []byte("#!/bin/sh\n"+okReply), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Check(t.Context(), Request{Text: "I has a apple."}); err != nil {
+		t.Error(err)
 	}
 }

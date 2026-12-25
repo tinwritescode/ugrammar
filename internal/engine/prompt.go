@@ -62,7 +62,7 @@ func buildPrompt(r Request) string {
 	}
 	// A translation has no per-fix reasons to explain.
 	if r.Explain && r.Tone != settings.Translate {
-		b.WriteString(" After </corrected>, add <notes></notes> with one line per fix (separate lines with newlines, never <br> or HTML), max 6 lines, in " + r.lang() + ", format: old → new: [kind] short reason, where kind is one word in English: grammar, spelling, punctuation, word or style. Nothing outside the two tag blocks.")
+		b.WriteString(" After </corrected>, add <notes></notes> with one line per fix (separate lines with newlines, never <br> or HTML), max 6 lines, format: old → new: [kind] reason. old and new are the exact words before and after the fix. kind is one of these words: grammar, spelling, punctuation, word, style. The reason is short and always written in " + r.lang() + ". Nothing outside the two tag blocks.")
 	}
 	if len(r.Dictionary) > 0 {
 		b.WriteString(" Do not change these words (names, jargon, spelling is intentional): " + strings.Join(r.Dictionary, ", ") + ".")

@@ -17,6 +17,7 @@
     "dev": "bun run helper && bun run build && go run .",
     "test": "bun run helper && bun run build && go test -race ./...",
     "check": "bun run build && tsc --noEmit && go vet ./...",
+    "eval": "go run ./cmd/eval",
     "typecheck": "tsc --noEmit",
     "package": "bun run scripts/package.ts",
     "release": "bun run scripts/release.ts",

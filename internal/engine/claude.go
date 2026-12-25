@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -42,11 +43,21 @@ func claudeArgs(model string) []string {
 // subscription sign-in; the others make the CLI think it runs inside another Claude Code.
 var dropEnv = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"}
 
-func claudeEnv(env []string) []string {
-	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
-		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(dropEnv, k)
+// claudeEnv puts the program's own folder first on PATH: a claude installed with npm is a script that needs the
+// node beside it, which a GUI app's PATH does not reach.
+func claudeEnv(env []string, program string) []string {
+	path := ""
+	env = slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, v, _ := strings.Cut(kv, "=")
+		if k == "PATH" {
+			path = v
+		}
+		return k == "PATH" || slices.Contains(dropEnv, k)
 	})
+	if filepath.IsAbs(program) {
+		path = strings.TrimSuffix(filepath.Dir(program)+":"+path, ":")
+	}
+	return append(env, "PATH="+path)
 }
 
 // resolveClaude is setting when set; else the first claude on PATH, then in the installers' usual places. A
@@ -82,14 +93,14 @@ func isRunnable(p string) bool {
 
 func (c *claudeCLI) name() string { return "claude CLI, " + c.model }
 
-func (c *claudeCLI) ask(parent context.Context, prompt string) (string, error) {
+func (c *claudeCLI) ask(parent context.Context, prompt string) (string, Usage, error) {
 	ctx, cancel := context.WithTimeout(parent, c.timeout)
 	defer cancel()
 	// Looked up on every call: the CLI updates itself, and may be installed while the app runs.
 	home, _ := os.UserHomeDir()
 	program := resolveClaude(c.path, home, os.Getenv("PATH"), isRunnable)
 	cmd := exec.CommandContext(ctx, program, claudeArgs(c.model)...)
-	cmd.Env = claudeEnv(os.Environ())
+	cmd.Env = claudeEnv(os.Environ(), program)
 	// Away from any project, so no CLAUDE.md or project settings are picked up.
 	cmd.Dir = os.TempDir()
 	cmd.Stdin = strings.NewReader(prompt)
@@ -104,33 +115,33 @@ func (c *claudeCLI) ask(parent context.Context, prompt string) (string, error) {
 	var exit *exec.ExitError
 	switch {
 	case parent.Err() != nil:
-		return "", parent.Err()
+		return "", Usage{}, parent.Err()
 	case ctx.Err() != nil:
-		return "", &Error{Kind: ClaudeTimeout, Message: timedOut(c.timeout)}
+		return "", Usage{}, &Error{Kind: ClaudeTimeout, Message: timedOut(c.timeout)}
 	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
-		return "", &Error{Kind: ClaudeMissing, Message: "claude not found: " + program}
+		return "", Usage{}, &Error{Kind: ClaudeMissing, Message: "claude not found: " + program}
 	case err != nil && !errors.As(err, &exit) && !errors.Is(err, exec.ErrWaitDelay):
-		return "", &Error{Kind: Process, Message: "Could not run " + program + ": " + err.Error()}
+		return "", Usage{}, &Error{Kind: Process, Message: "Could not run " + program + ": " + err.Error()}
 	}
-	reply, err := parseClaude(stdout.Bytes(), stderr.String(), err == nil)
+	reply, usage, err := parseClaude(stdout.Bytes(), stderr.String(), err == nil)
 	var e *Error
 	if errors.As(err, &e) && e.Kind == ClaudeModel {
 		e.Model = c.model
 	}
-	return reply, err
+	return reply, usage, err
 }
 
 // parseClaude reads the model's text out of what the CLI printed. exitedOK is whether it exited with 0.
-func parseClaude(stdout []byte, stderr string, exitedOK bool) (string, error) {
+func parseClaude(stdout []byte, stderr string, exitedOK bool) (string, Usage, error) {
 	r := findResult(stdout)
 	reply, hasReply := r["result"].(string)
 	failed, flagged := r["is_error"].(bool)
 	status, _ := r["api_error_status"].(float64)
 	switch {
 	case hasReply && !failed && (flagged || exitedOK):
-		return reply, nil
+		return reply, claudeUsage(r), nil
 	case hasReply && reply != "":
-		return "", &Error{Kind: classify(int(status), reply), Message: reply}
+		return "", Usage{}, &Error{Kind: classify(int(status), reply), Message: reply}
 	}
 	why := "no result"
 	for line := range strings.Lines(stderr) {
@@ -138,7 +149,19 @@ func parseClaude(stdout []byte, stderr string, exitedOK bool) (string, error) {
 			why = l
 		}
 	}
-	return "", &Error{Kind: classify(int(status), why), Message: "claude CLI failed: " + why}
+	return "", Usage{}, &Error{Kind: classify(int(status), why), Message: "claude CLI failed: " + why}
+}
+
+// claudeUsage reads what the CLI says the call used. USD is the API's price for it, which a subscription does
+// not pay.
+func claudeUsage(r map[string]any) Usage {
+	n := func(key string) int { f, _ := dig(r, "usage", key).(float64); return int(f) }
+	u := Usage{Input: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"), Output: n("output_tokens")}
+	u.USD, _ = r["total_cost_usd"].(float64)
+	if models, ok := r["modelUsage"].(map[string]any); ok {
+		u.Model = strings.Join(slices.Sorted(maps.Keys(models)), "+")
+	}
+	return u
 }
 
 // findResult is the result object: the whole output, or, if the CLI printed other lines or events around
