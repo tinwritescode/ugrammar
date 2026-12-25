@@ -569,6 +569,11 @@ func TestConnectLink(t *testing.T) {
 		if s := a.settings(); d.key != key || s.Endpoint != licenseEndpoint || s.Provider != settings.OpenAI || !a.panelState().HasAPIKey {
 			t.Errorf("%+v", s)
 		}
+		a.setStatus(ipc.Failed, "key revoked")
+		a.OpenLink(link)
+		if kind, _ := a.currentStatus(); kind != ipc.Idle {
+			t.Error("a new key left the old failure showing:", kind)
+		}
 	})
 }
 

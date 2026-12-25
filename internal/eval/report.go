@@ -71,7 +71,14 @@ var rows = []struct {
 	cell func(Run) string
 }{
 	{"Mistakes fixed, nothing else touched", func(r Run) string {
-		return count(r.Answers, func(a Answer) bool { return hasMistake(a) && a.graded() }, Answer.Right).String()
+		if r.Judge == "" {
+			return "–"
+		}
+		cell := count(r.Answers, func(a Answer) bool { return hasMistake(a) && a.graded() }, Answer.Right).String()
+		if left := count(r.Answers, hasMistake, func(a Answer) bool { return !a.graded() }).n; left > 0 {
+			cell += fmt.Sprintf(" + %d ungraded", left) // likely wrong: a known right answer needs no judge
+		}
+		return cell
 	}},
 	{"– same as a known right answer", func(r Run) string { return count(r.Answers, hasMistake, Answer.exact).String() }},
 	{"– reworded a part that was right (lower is better)", func(r Run) string {

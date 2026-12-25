@@ -146,6 +146,12 @@ func measure(ctx context.Context, o options, model string) (eval.Run, error) {
 	if err != nil {
 		return run, err
 	}
+	var ask eval.Asker
+	if o.judge != "" { // before anything is paid for: the name may be wrong
+		if ask, err = judge(o); err != nil {
+			return run, err
+		}
+	}
 	var mu sync.Mutex
 	err = each(ctx, o.parallel, len(run.Answers), model, func(ctx context.Context, i int) error {
 		a := &run.Answers[i]
@@ -174,10 +180,6 @@ func measure(ctx context.Context, o options, model string) (eval.Run, error) {
 		return nil
 	})
 	if err != nil || o.judge == "" {
-		return run, err
-	}
-	ask, err := judge(o)
-	if err != nil {
 		return run, err
 	}
 	err = each(ctx, o.parallel, len(run.Answers), "judging "+model, func(ctx context.Context, i int) error {

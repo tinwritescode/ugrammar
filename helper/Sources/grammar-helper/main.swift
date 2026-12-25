@@ -141,15 +141,32 @@ func clipboardCopySelection() -> String? {
     return text
 }
 
-func clipboardPaste(_ text: String) {
+/// Pastes over the selection. False, with nothing pasted, if the user left the app in msg meanwhile, or it is too late.
+func clipboardPaste(_ text: String, _ msg: [String: Any]) -> Bool {
     let pb = NSPasteboard.general
     let snap = PasteboardSnapshot(pb)
     pb.clearContents()
     pb.setString(text, forType: .string)
+    let ours = pb.changeCount
     sleepMs(150) // let the accept hotkey's modifiers release before pasting
-    postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
-    sleepMs(500)
-    snap.restore(pb)
+    let stillThere = inFront(msg) && !expired(msg)
+    if stillThere {
+        postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
+        sleepMs(500)
+    }
+    if pb.changeCount == ours { snap.restore(pb) } // else something was copied meanwhile: that is the clipboard now
+    return stillThere
+}
+
+/// Whether the app msg is meant for is the frontmost one.
+func inFront(_ msg: [String: Any]) -> Bool {
+    guard let pid = msg["pid"] as? Int else { return true }
+    return frontmostApp()?.processIdentifier == pid_t(pid)
+}
+
+func expired(_ msg: [String: Any]) -> Bool {
+    guard let expires = msg["expires"] as? Double else { return false }
+    return Date().timeIntervalSince1970 * 1000 > expires
 }
 
 // MARK: - Commands
@@ -336,9 +353,7 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
     guard let loc = msg["loc"] as? Int, let len = msg["len"] as? Int, let text = msg["text"] as? String, let expect = msg["expect"] as? String else {
         return reply(id, false, ["error": "bad_args"])
     }
-    if let pid = msg["pid"] as? Int, frontmostApp()?.processIdentifier != pid_t(pid) {
-        return reply(id, false, ["error": "focus_changed"])
-    }
+    guard inFront(msg) else { return reply(id, false, ["error": "focus_changed"]) }
     guard let el = focusedElement(), !isSecure(el), let value = axString(el, kAXValueAttribute as String) else {
         return reply(id, false, ["error": "no_field"])
     }
@@ -359,7 +374,7 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
         guard selectedRange(el).map({ $0.location == loc && $0.length == len }) ?? false else {
             return reply(id, false, ["error": "range_unsupported"])
         }
-        clipboardPaste(text)
+        guard clipboardPaste(text, msg) else { return reply(id, false, ["error": "focus_changed"]) }
         guard rangeHolds(el, loc, text) else { return reply(id, false, ["error": "write_ignored"]) }
         method = "clipboard"
     }
@@ -387,10 +402,7 @@ func rangeHolds(_ el: AXUIElement, _ loc: Int, _ text: String) -> Bool {
 func handleWrite(_ id: Any?, _ msg: [String: Any]) {
     guard axTrusted() else { return reply(id, false, ["error": "accessibility_not_trusted"]) }
     guard let text = msg["text"] as? String else { return reply(id, false, ["error": "missing_text"]) }
-    if let pid = msg["pid"] as? Int,
-       frontmostApp()?.processIdentifier != pid_t(pid) {
-        return reply(id, false, ["error": "focus_changed"])
-    }
+    guard inFront(msg) else { return reply(id, false, ["error": "focus_changed"]) }
     let method = (msg["method"] as? String) ?? "ax"
     if method == "ax", let el = focusedElement(), !isSecure(el) {
         var settable: DarwinBoolean = false
@@ -407,7 +419,7 @@ func handleWrite(_ id: Any?, _ msg: [String: Any]) {
         }
     }
     if let el = focusedElement(), isSecure(el) { return reply(id, false, ["error": "secure_field"]) }
-    clipboardPaste(text)
+    guard clipboardPaste(text, msg) else { return reply(id, false, ["error": "focus_changed"]) }
     reply(id, true, ["method": "clipboard"])
 }
 
@@ -519,9 +531,7 @@ func handleAppInfo(_ id: Any?, _ msg: [String: Any]) {
 
 func dispatch(_ msg: [String: Any]) {
     let id = msg["id"]
-    if let expires = msg["expires"] as? Double, Date().timeIntervalSince1970 * 1000 > expires {
-        return reply(id, false, ["error": "expired"])
-    }
+    if expired(msg) { return reply(id, false, ["error": "expired"]) }
     switch msg["cmd"] as? String ?? "" {
     case "status":
         reply(id, true, ["trusted": axTrusted(), "version": 1])

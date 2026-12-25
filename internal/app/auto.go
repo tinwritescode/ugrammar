@@ -167,12 +167,9 @@ func (a *App) noteHealth(ctx context.Context, err error) {
 			a.mu.Unlock()
 			return
 		}
-		recovered := a.status == ipc.Failed // by a hotkey run too: the engine answers again
 		a.health = health{}
 		a.mu.Unlock()
-		if recovered {
-			a.rest()
-		}
+		a.clearFailure() // a hotkey run's too: the engine answers again
 		return
 	}
 	var e *engine.Error

@@ -161,6 +161,7 @@ type App struct {
 	emitMu    sync.Mutex
 	panelMu   sync.Mutex
 	hotkeyMu  sync.Mutex
+	toneMu    sync.Mutex
 	updateMu  sync.Mutex
 	autoMu    sync.Mutex
 	stopAuto  context.CancelFunc // nil while auto-check is off
@@ -307,24 +308,21 @@ func (a *App) registerHotkeys() {
 	a.Log("tone hotkey " + helper.Outcome("", a.helper.SetHotkey(helper.ToneMenu, tone)))
 }
 
-func (a *App) setAPIKey(key string) error {
+// saveAPIKey tells the user when it fails.
+func (a *App) saveAPIKey(key string) bool {
 	if err := a.helper.SetAPIKey(key); err != nil {
-		return err
+		a.notify(i18n.Fill(a.settings().Strings().KeySaveFailed, "error", err.Error()))
+		return false
 	}
 	has := key != ""
 	a.mu.Lock()
 	a.hasKey = &has
 	a.mu.Unlock()
-	return nil
-}
-
-// saveAPIKey is setAPIKey for the user's own doing: a failure is told.
-func (a *App) saveAPIKey(key string) bool {
-	err := a.setAPIKey(key)
-	if err != nil {
-		a.notify(i18n.Fill(a.settings().Strings().KeySaveFailed, "error", err.Error()))
-	}
-	return err == nil
+	// What failed with the old key may work with this one.
+	a.engineChanged()
+	a.syncAuto()
+	a.clearFailure()
+	return true
 }
 
 // hasAPIKey asks the Keychain once; a failed read (the helper is still starting) is asked again next time.
@@ -400,22 +398,32 @@ func (a *App) setStatus(kind ipc.StatusKind, message string) {
 	a.refreshMenuBar()
 }
 
-// rest shows the status for when nothing is going on.
-func (a *App) rest() {
+// resting is the status for when nothing is going on.
+func (a *App) resting() (ipc.StatusKind, string) {
 	s := a.settings()
 	switch {
 	case s.Paused:
-		a.setStatus(ipc.Paused, "")
+		return ipc.Paused, ""
 	case !a.isTrusted():
-		a.setStatus(ipc.NeedsPermission, s.Strings().GrantAX)
+		return ipc.NeedsPermission, s.Strings().GrantAX
 	default:
-		a.setStatus(ipc.Idle, "")
+		return ipc.Idle, ""
 	}
 }
 
+func (a *App) rest() { a.setStatus(a.resting()) }
+
+// clearFailure is rest for a failed status only; one that a hotkey run has just set stays.
 func (a *App) clearFailure() {
-	if kind, _ := a.currentStatus(); kind == ipc.Failed {
-		a.rest()
+	kind, message := a.resting()
+	a.mu.Lock()
+	failed := a.status == ipc.Failed
+	if failed {
+		a.status, a.statusMessage = kind, message
+	}
+	a.mu.Unlock()
+	if failed {
+		a.refreshMenuBar()
 	}
 }
 
@@ -457,8 +465,7 @@ func (a *App) noticeTrust(trusted bool) {
 }
 
 // setTrusted takes what was just learned about the Accessibility permission, and reports whether that is
-// news. The status follows, so losing
-// it never goes unnoticed.
+// news. The status follows, so losing it never goes unnoticed.
 func (a *App) setTrusted(trusted bool) (changed bool) {
 	a.mu.Lock()
 	changed = a.trusted != trusted

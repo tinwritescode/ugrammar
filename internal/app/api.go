@@ -69,12 +69,7 @@ func (p *API) SetLaunchAtLogin(on bool) {
 }
 
 func (p *API) SetAPIKey(key string) {
-	if p.a.saveAPIKey(key) {
-		// What failed with the old key may work with this one.
-		p.a.engineChanged()
-		p.a.syncAuto()
-		p.a.clearFailure()
-	}
+	p.a.saveAPIKey(key)
 	p.a.refreshMenuBar()
 }
 

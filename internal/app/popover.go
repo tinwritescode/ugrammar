@@ -108,8 +108,11 @@ func (a *App) showMessageIf(message string, at place.Anchor, allow func(*popover
 
 // expirePopup closes an untouched popup; the wait starts over while the mouse is on it.
 func (a *App) expirePopup(t popover.Ticket) {
-	for current := true; current && a.ctx.Err() == nil; {
+	for current := true; current; {
 		a.sleep(popupIdle)
+		if a.ctx.Err() != nil {
+			return
+		}
 		mouse := a.Shell.Cursor()
 		hovered := false
 		a.closePopoverIf(ipc.Later, func(s *popover.Session) bool {
@@ -151,7 +154,12 @@ func (a *App) toneMenu() {
 	}
 	const react = "react"
 	items = append(items, MenuItem{}, MenuItem{ID: react, Label: t.HowItReads})
-	switch id := a.Shell.PopupMenu(items); id {
+	if !a.toneMu.TryLock() {
+		return // the menu is open already
+	}
+	id := a.Shell.PopupMenu(items)
+	a.toneMu.Unlock()
+	switch id {
 	case react:
 		r := a.newRun()
 		a.Log("react outcome=" + string(a.flow.React(a.ctx, r)))

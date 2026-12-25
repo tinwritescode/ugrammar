@@ -62,7 +62,7 @@ func TestReport(t *testing.T) {
 		{Case: right, Error: "Timed out", Ms: 60000},
 	}}
 	table := Table([]Run{r})
-	for _, want := range []string{"fixed, nothing else touched | 50% (1/2, 9–91)", "was right (lower is better) | 50% (1/2", "Correct text changed (lower is better) | 100% (1/1", "No usable answer (lower is better) | 20% (1/5", "half the answers within | 2.00 s", "95% within | 3.00 s", "$0.50"} {
+	for _, want := range []string{"fixed, nothing else touched | 50% (1/2, 9–91) + 1 ungraded", "was right (lower is better) | 50% (1/2", "Correct text changed (lower is better) | 100% (1/1", "No usable answer (lower is better) | 20% (1/5", "half the answers within | 2.00 s", "95% within | 3.00 s", "$0.50"} {
 		if !strings.Contains(table, want) {
 			t.Errorf("no %q in\n%s", want, table)
 		}
