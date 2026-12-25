@@ -17,8 +17,8 @@ export function note(n: string, kinds: Record<FixKind, string>) {
 /** Each run of deletes/inserts between equal text is one fix. */
 export const fixCount = (ops: DiffOp[]) => ops.filter((op, i) => op.type !== "equal" && (i === 0 || ops[i - 1].type === "equal")).length;
 
-/** Like `diffNodes`, but each fix is a span the user clicks to skip or keep. Fixes are numbered the way core's
- * `apply_fixes` counts them; `onToggle` gets the skipped numbers after every click. `originals[n]` is fix n's old text. */
+/** Like `diffNodes`, but each fix is a span the user clicks to skip or keep. Fixes are numbered the way Go's
+ * `diff.Apply` counts them; `onToggle` gets the skipped numbers after every click. `originals[n]` is fix n's old text. */
 export function fixToggles(ops: DiffOp[], titles: { skip: string; keep: string }, onToggle: (skipped: number[]) => void) {
   const skipped = new Set<number>();
   let fixes = 0;

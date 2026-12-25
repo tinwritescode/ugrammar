@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import ApplicationServices
 import Security
 
-// JSON-lines protocol over stdio. The typed Rust side is src-tauri/src/helper_client.rs: keep the two in step.
+// JSON-lines protocol over stdio. The typed Go side is internal/helper/client.go: keep the two in step.
 // In : {"id":1,"cmd":"read","excluded":["bundle.id"]}
 //      {"id":2,"cmd":"write","text":"...","pid":123,"method":"ax|clipboard"}
 //      {"cmd":"caret","excluded":[..],"deep":true} {"cmd":"snapshot","excluded":[..],"ranges":[{"loc":0,"len":1}]}
@@ -13,7 +13,9 @@ import Security
 //      {"cmd":"app_info","ids":["bundle.id"]} -> {"apps":[{"id":"..","name":"..","icon":"<base64 png>"}]}
 //      {"cmd":"activate","pid":123}
 //      {"id":4,"cmd":"copy","text":".."} -> sets the clipboard text; no paste, previous contents are not restored
+//      Any of them may have "expires", in Unix ms: read later than that, it is not run.
 // Out: {"id":1,"ok":true,...} | {"id":1,"ok":false,"error":"..."} | {"event":"hotkey","slot":1}
+//      {"event":"trust"} -> the Accessibility list changed, maybe not for us: ask for "status"
 
 let out = FileHandle.standardOutput
 let outLock = NSLock()
@@ -35,7 +37,26 @@ func reply(_ id: Any?, _ ok: Bool, _ extra: [String: Any] = [:]) {
 
 func axTrusted(prompt: Bool = false) -> Bool {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
-    return AXIsProcessTrustedWithOptions(opts)
+    return AXIsProcessTrustedWithOptions(opts) && axAnswers()
+}
+
+/// macOS can go on calling a running process trusted after its grant is gone, so ask for something real:
+/// the role of the Dock, which is always there. Only a refusal counts; a slow Dock says nothing about us.
+func axAnswers() -> Bool {
+    guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return true }
+    let el = AXUIElementCreateApplication(dock.processIdentifier)
+    AXUIElementSetMessagingTimeout(el, 0.5)
+    var role: CFTypeRef?
+    return AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &role) != .apiDisabled
+}
+
+/// Reports when anyone's Accessibility grant changes. macOS posts this a moment before the new answer is in, hence twice.
+func watchTrust() {
+    DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { _ in
+        for delay in [0.3, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { emit(["event": "trust"]) }
+        }
+    }
 }
 
 func axString(_ el: AXUIElement, _ attr: String) -> String? {
@@ -116,19 +137,38 @@ func clipboardCopySelection() -> String? {
         sleepMs(25)
         if pb.changeCount != before { text = pb.string(forType: .string); break }
     }
-    snap.restore(pb)
+    if pb.changeCount != before { snap.restore(pb) }
     return text
 }
 
-func clipboardPaste(_ text: String) {
+/// Pastes over the selection. Returns why not, with nothing pasted, when that is no longer right.
+func clipboardPaste(_ text: String, _ msg: [String: Any]) -> String? {
     let pb = NSPasteboard.general
     let snap = PasteboardSnapshot(pb)
     pb.clearContents()
     pb.setString(text, forType: .string)
+    let ours = pb.changeCount
     sleepMs(150) // let the accept hotkey's modifiers release before pasting
-    postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
-    sleepMs(500)
-    snap.restore(pb)
+    let problem = !inFront(msg) ? "focus_changed" : expired(msg) ? "expired" : pb.changeCount != ours ? "clipboard_changed" : nil
+    if problem == nil {
+        postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
+        sleepMs(500)
+    }
+    if pb.changeCount == ours { snap.restore(pb) } // else something was copied meanwhile: that is the clipboard now
+    return problem
+}
+
+/// The app msg is meant for.
+func target(_ msg: [String: Any]) -> pid_t? { (msg["pid"] as? Int).map { pid_t($0) } }
+
+func inFront(_ msg: [String: Any]) -> Bool {
+    guard let pid = target(msg) else { return true }
+    return frontmostApp()?.processIdentifier == pid
+}
+
+func expired(_ msg: [String: Any]) -> Bool {
+    guard let expires = msg["expires"] as? Double else { return false }
+    return Date().timeIntervalSince1970 * 1000 > expires
 }
 
 // MARK: - Commands
@@ -243,7 +283,9 @@ func textLeaves(_ root: AXUIElement, _ value: String) -> [(el: AXUIElement, star
 
 /// Text, caret and per-range bounds of the focused field, for auto-check and underlines.
 func handleSnapshot(_ id: Any?, _ msg: [String: Any]) {
-    guard axTrusted(), let app = frontmostApp() else { return reply(id, true, ["visible": false]) }
+    // Said outright: auto-check takes any other answer as proof that the permission is there.
+    guard axTrusted() else { return reply(id, false, ["error": "accessibility_not_trusted"]) }
+    guard let app = frontmostApp() else { return reply(id, true, ["visible": false]) }
     let bundle = app.bundleIdentifier ?? ""
     if ((msg["excluded"] as? [String]) ?? []).contains(bundle) { return reply(id, true, ["visible": false]) }
     guard let el = focusedElement() else { return reply(id, true, ["visible": false, "reason": "no_focus"]) }
@@ -313,10 +355,8 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
     guard let loc = msg["loc"] as? Int, let len = msg["len"] as? Int, let text = msg["text"] as? String, let expect = msg["expect"] as? String else {
         return reply(id, false, ["error": "bad_args"])
     }
-    if let pid = msg["pid"] as? Int, frontmostApp()?.processIdentifier != pid_t(pid) {
-        return reply(id, false, ["error": "focus_changed"])
-    }
-    guard let el = focusedElement(), !isSecure(el), let value = axString(el, kAXValueAttribute as String) else {
+    guard inFront(msg) else { return reply(id, false, ["error": "focus_changed"]) }
+    guard let el = focusedElement(pid: target(msg)), !isSecure(el), let value = axString(el, kAXValueAttribute as String) else {
         return reply(id, false, ["error": "no_field"])
     }
     let u = Array(value.utf16)
@@ -324,19 +364,27 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
         return reply(id, false, ["error": "stale"])
     }
     let oldCaret = selectedRange(el) ?? CFRange(location: loc + len, length: 0)
+    // An app that is slow to answer can use up the time on the way here.
+    guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
+    /// Undoes the selection: the next key typed would replace the whole sentence.
+    func giveUp(_ error: String) {
+        if let c = cfRangeValue(oldCaret.location, oldCaret.length) { AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, c) }
+        reply(id, false, ["error": error])
+    }
     guard let sel = cfRangeValue(loc, len),
           AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, sel) == .success else {
         return reply(id, false, ["error": "range_unsupported"])
     }
+    guard !expired(msg) else { return giveUp("expired") }
     var method = "ax"
     var applied = AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFTypeRef) == .success
     // Chromium contenteditables (Electron apps, web pages) report success but ignore the write.
     if applied { sleepMs(60); applied = rangeHolds(el, loc, text) }
     if !applied {
         guard selectedRange(el).map({ $0.location == loc && $0.length == len }) ?? false else {
-            return reply(id, false, ["error": "range_unsupported"])
+            return giveUp("range_unsupported")
         }
-        clipboardPaste(text)
+        if let problem = clipboardPaste(text, msg) { return giveUp(problem) }
         guard rangeHolds(el, loc, text) else { return reply(id, false, ["error": "write_ignored"]) }
         method = "clipboard"
     }
@@ -364,14 +412,12 @@ func rangeHolds(_ el: AXUIElement, _ loc: Int, _ text: String) -> Bool {
 func handleWrite(_ id: Any?, _ msg: [String: Any]) {
     guard axTrusted() else { return reply(id, false, ["error": "accessibility_not_trusted"]) }
     guard let text = msg["text"] as? String else { return reply(id, false, ["error": "missing_text"]) }
-    if let pid = msg["pid"] as? Int,
-       frontmostApp()?.processIdentifier != pid_t(pid) {
-        return reply(id, false, ["error": "focus_changed"])
-    }
+    guard inFront(msg) else { return reply(id, false, ["error": "focus_changed"]) }
     let method = (msg["method"] as? String) ?? "ax"
-    if method == "ax", let el = focusedElement(), !isSecure(el) {
+    if method == "ax", let el = focusedElement(pid: target(msg)), !isSecure(el) {
         var settable: DarwinBoolean = false
         if AXUIElementIsAttributeSettable(el, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue {
+            guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
             let r = AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
             if r == .success {
                 // Some apps report success but ignore the write; verify selection changed.
@@ -383,8 +429,8 @@ func handleWrite(_ id: Any?, _ msg: [String: Any]) {
             }
         }
     }
-    if let el = focusedElement(), isSecure(el) { return reply(id, false, ["error": "secure_field"]) }
-    clipboardPaste(text)
+    if let el = focusedElement(pid: target(msg)), isSecure(el) { return reply(id, false, ["error": "secure_field"]) }
+    if let problem = clipboardPaste(text, msg) { return reply(id, false, ["error": problem]) }
     reply(id, true, ["method": "clipboard"])
 }
 
@@ -496,6 +542,7 @@ func handleAppInfo(_ id: Any?, _ msg: [String: Any]) {
 
 func dispatch(_ msg: [String: Any]) {
     let id = msg["id"]
+    if expired(msg) { return reply(id, false, ["error": "expired"]) }
     switch msg["cmd"] as? String ?? "" {
     case "status":
         reply(id, true, ["trusted": axTrusted(), "version": 1])
@@ -522,6 +569,7 @@ func dispatch(_ msg: [String: Any]) {
 setvbuf(stdout, nil, _IOLBF, 0)
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
+watchTrust()
 
 let worker = DispatchQueue(label: "helper.worker")
 Thread.detachNewThread {

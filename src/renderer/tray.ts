@@ -262,14 +262,17 @@ const step = (n: number, title: string, ...body: (Node | string)[]) =>
   el("li", {}, el("span", { className: "num" }, String(n)), el("div", { className: "grow" }, el("strong", {}, title), ...body));
 
 function permissionSteps(p: PermissionStatus) {
-  const openSettings = el("button", { className: p.stale ? "" : "primary", onclick: () => proofy.trayAction("ax") }, t.openSettings);
-  const buttons = el("div", { className: "inline" }, ...(p.stale ? [el("button", { className: "primary", onclick: () => proofy.trayAction("reset_ax") }, t.resetAccess)] : []), openSettings);
+  // One way forward at a time: drop a grant that no longer works, then macOS's own prompt, then System Settings.
+  const [title, label, hint, action] = p.stale
+    ? [t.stepReset, t.resetAccess, t.staleHint, "reset_ax"] as const
+    : p.asked ? [t.stepOpen, t.openSettings, "", "ax"] as const : [t.stepOpen, t.allow, t.allowHint, "ax"] as const;
+  const button = el("button", { className: "primary", onclick: () => proofy.trayAction(action) }, label);
   // The webview's own drag cannot carry a file to another app; the backend starts a native one.
   const dragTile = el("div", { className: "dragTile", draggable: true, ondragstart: (e) => { e.preventDefault(); proofy.dragApp(); } },
     el("img", { src: "app-icon.png", alt: "", draggable: false }),
     el("span", { className: "grow" }, el("strong", {}, "ugrammar"), el("span", {}, t.dragMe)), svg(GRIP));
   return el("ol", { className: "steps group" },
-    step(1, t.stepOpen, buttons, ...(p.stale ? [el("p", { className: "foot" }, t.staleHint)] : [])),
+    step(1, title, ...(hint ? [el("p", { className: "foot" }, hint)] : []), button),
     step(2, t.stepEnable, el("p", { className: "foot" }, t.stepEnableHint), dragTile,
       el("button", { className: "ghost link", onclick: () => proofy.trayAction("reveal_app") }, t.showInFinder)),
     step(3, t.stepWait, el("p", { className: "foot waiting" }, el("i", { className: "dot" }), t.waiting)));
@@ -291,11 +294,11 @@ function renderPermissions(items: PermissionStatus[]) {
   if (!p) return;
   $("permSummary").textContent = p.granted ? t.granted : t.notGranted;
   $("permSummary").className = `aside ${p.granted ? "ok" : "bad"}`;
-  const key = `${document.documentElement.lang}|${p.granted}|${p.stale}`;
+  const key = `${document.documentElement.lang}|${p.granted}|${p.stale}|${p.asked}`;
   if (key === permDrawn) return;
   permDrawn = key;
   $("permissionsView").replaceChildren(...permissionsView(p));
-  pinWhilePending();
+  if (panel.dataset.view === "permissions") pinWhilePending(); // other views have their own reasons to stay up
   resize();
 }
 
@@ -484,4 +487,8 @@ window.addEventListener("focus", () => { panel.style.animation = "none"; void pa
 document.addEventListener("visibilitychange", () => document.hidden && showView("main"));
 // Catches a grant made in System Settings while the permissions screen is open.
 setInterval(pollPermissions, 1500);
-proofy.getTray().then(render);
+proofy.getTray().then((s) => {
+  render(s);
+  // The launch may have asked for the permissions screen before this page was listening.
+  if (!s.permissions[0]?.granted) showView("permissions");
+});

@@ -54,7 +54,7 @@ html, body {
 button {
   font: 14px/1 var(--font-hand); height: 30px; padding: 0 12px; border-radius: 10px;
   border: 1.5px solid var(--ctrl-border); background: var(--ctrl); color: var(--fg);
-  transition: filter .12s, background-color .12s, transform .12s; -webkit-app-region: no-drag;
+  transition: filter .12s, background-color .12s, transform .12s; --wails-draggable: no-drag;
 }
 /* Anything clickable shows a hand and tints on hover. The tint is a veil over the element's own background,
    so it works on every fill; :is() + :not() outrank the per-component background shorthands in tray.css. */
