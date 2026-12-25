@@ -1,22 +1,8 @@
-// Types the Rust side sends or reads are generated from it into ./bindings (src-tauri's
-// `typescript_bindings_are_current` test rewrites them); only UI-side types are written here.
-import type { ConnectionStatus } from "./bindings/ConnectionStatus";
-import type { PopoverPayload } from "./bindings/PopoverPayload";
-import type { Settings } from "./bindings/Settings";
-import type { AppInfo } from "./bindings/AppInfo";
-import type { TrayState } from "./bindings/TrayState";
-import type { Tone } from "./bindings/Tone";
-import type { PermissionStatus } from "./bindings/PermissionStatus";
+// Types the Go side sends or reads are generated from it into ./bindings.ts (internal/ipc's
+// TestTypeScriptBindings rewrites them); only UI-side types are written here.
+import type { AppInfo, ConnectionStatus, PermissionStatus, PopoverPayload, Settings, Tone, TrayState } from "./bindings";
 
-export type { DiffOp } from "./bindings/DiffOp";
-export type { Hotkey } from "./bindings/Hotkey";
-export type { Insight } from "./bindings/Insight";
-export type { Lang } from "./bindings/Lang";
-export type { PendingFix } from "./bindings/PendingFix";
-export type { PermissionId } from "./bindings/PermissionId";
-export type { Provider } from "./bindings/Provider";
-export type { StatusKind } from "./bindings/StatusKind";
-export type { UpdateNote } from "./bindings/UpdateNote";
+export type { DiffOp, Hotkey, Insight, Lang, PendingFix, PermissionId, Provider, StatusKind, UpdateNote } from "./bindings";
 export type { AppInfo, PermissionStatus, PopoverPayload, Settings, Tone, TrayState };
 export type TestResult = ConnectionStatus;
 

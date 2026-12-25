@@ -117,8 +117,11 @@ const en = {
   granted: "Granted",
   notGranted: "Not granted",
   openSettings: "Open System Settings",
+  allow: "Allow access",
+  allowHint: "macOS will ask first. Choose “Open System Settings” there.",
+  stepReset: "Clear the old permission",
   resetAccess: "Reset and ask again",
-  staleHint: "This was granted before, probably before the last update. Reset it, or remove ugrammar from the list in System Settings and add it again.",
+  staleHint: "ugrammar had this permission, but it was turned off or macOS stopped accepting it after an update. If resetting does not help, remove ugrammar from the list and add it again.",
   permissionNeeded: "One permission to go",
   stepOpen: "Open Accessibility settings",
   stepEnable: "Turn on ugrammar in the list",
@@ -240,8 +243,11 @@ const vi: Dict = {
   granted: "Đã cấp",
   notGranted: "Chưa cấp",
   openSettings: "Mở Cài đặt hệ thống",
+  allow: "Cấp quyền",
+  allowHint: "macOS sẽ hỏi trước. Hãy chọn “Mở Cài đặt hệ thống” ở đó.",
+  stepReset: "Xoá quyền cũ",
   resetAccess: "Đặt lại và hỏi lại",
-  staleHint: "Quyền này đã được cấp trước đây, có thể là trước lần cập nhật gần nhất. Hãy đặt lại, hoặc xoá ugrammar khỏi danh sách trong Cài đặt hệ thống rồi thêm lại.",
+  staleHint: "ugrammar từng có quyền này, nhưng nó đã bị tắt hoặc macOS không còn chấp nhận sau khi cập nhật. Nếu đặt lại không được, hãy xoá ugrammar khỏi danh sách rồi thêm lại.",
   permissionNeeded: "Còn một quyền nữa thôi",
   stepOpen: "Mở mục Accessibility",
   stepEnable: "Bật ugrammar trong danh sách",
@@ -258,7 +264,7 @@ const vi: Dict = {
 
 const DICTS: Record<Lang, Dict> = { en, vi };
 
-/** English until the user picks a language (matches `Settings::lang` in Rust). */
+/** English until the user picks a language (as Settings.Lang does in Go). */
 export const dict = (lang: Lang | null) => DICTS[lang ?? "en"];
 
 const isHtmlKey = (k: string | undefined): k is HtmlKey => k !== undefined && Object.hasOwn(enHtml, k);

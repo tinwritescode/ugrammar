@@ -1,8 +1,16 @@
 # Manual test checklist
 
-Setup: `bun install && bun run dev`. Menu bar shows **ug**. First run: privacy dialog → OK. Grant Accessibility to the app that launched it (System Settings → Privacy & Security → Accessibility) when prompted, then restart. Optional: `PROOFY_DEBUG=1 bun run dev` and `tail -f /tmp/proofy-debug.log`.
+Setup: `bun install && bun run package && open build/ugrammar.app`. Menu bar shows **ug**. With `bun run dev` macOS gives the Accessibility permission to the terminal instead of ugrammar. Optional: `PROOFY_DEBUG=1 bun run dev` and `tail -f /tmp/proofy-debug.log`.
 
-Automated: `bun test` (engine, diff, settings, flow) and `bun run typecheck`.
+Automated: `bun run test` and `bun run check`.
+
+## Accessibility permission
+- [ ] Never granted: the panel opens on the steps at launch and stays up when another app is clicked. Menu bar shows **ug?**.
+- [ ] **Allow access** → only macOS's own prompt. Press it again → only System Settings.
+- [ ] Turn ugrammar on → the panel says all set within a second or two, and the hotkey works without a restart.
+- [ ] Turn it off with the panel closed and auto-check off → **ug?** and one notification.
+- [ ] Hotkey without the permission → the steps open; the text is not touched.
+- [ ] Granted once, then missing → **Reset and ask again** → macOS asks anew.
 
 ## Core flow
 - [ ] Notes: type `She dont knows nothing about the meeting yesterday.`, select it, press ⌥⌘G. Popover near the cursor shows red/green diff within ~10 s. Click **Accept** → text replaced. Notes keeps focus throughout.
@@ -21,7 +29,7 @@ Automated: `bun test` (engine, diff, settings, flow) and `bun run typecheck`.
 - [ ] No text content in any log / settings.json.
 
 ## Errors (original text must never change)
-- [ ] Stop the endpoint (or set endpoint to `http://localhost:1/v1`): notification "Check failed… not changed", menu title **Pf!**, status line shows the error.
+- [ ] Stop the endpoint (or set endpoint to `http://localhost:1/v1`): notification "Check failed… not changed", menu title **ug!**, status line shows the error.
 - [ ] Set a wrong model name: error notification, text unchanged.
 - [ ] Slow endpoint (>10 s): timeout error, text unchanged.
 

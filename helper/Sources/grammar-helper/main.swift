@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import ApplicationServices
 import Security
 
-// JSON-lines protocol over stdio. The typed Rust side is src-tauri/src/helper_client.rs: keep the two in step.
+// JSON-lines protocol over stdio. The typed Go side is internal/helper/client.go: keep the two in step.
 // In : {"id":1,"cmd":"read","excluded":["bundle.id"]}
 //      {"id":2,"cmd":"write","text":"...","pid":123,"method":"ax|clipboard"}
 //      {"cmd":"caret","excluded":[..],"deep":true} {"cmd":"snapshot","excluded":[..],"ranges":[{"loc":0,"len":1}]}
@@ -14,6 +14,7 @@ import Security
 //      {"cmd":"activate","pid":123}
 //      {"id":4,"cmd":"copy","text":".."} -> sets the clipboard text; no paste, previous contents are not restored
 // Out: {"id":1,"ok":true,...} | {"id":1,"ok":false,"error":"..."} | {"event":"hotkey","slot":1}
+//      {"event":"trust"} -> the Accessibility list changed, maybe not for us: ask for "status"
 
 let out = FileHandle.standardOutput
 let outLock = NSLock()
@@ -35,7 +36,26 @@ func reply(_ id: Any?, _ ok: Bool, _ extra: [String: Any] = [:]) {
 
 func axTrusted(prompt: Bool = false) -> Bool {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
-    return AXIsProcessTrustedWithOptions(opts)
+    return AXIsProcessTrustedWithOptions(opts) && axAnswers()
+}
+
+/// macOS can go on calling a running process trusted after its grant is gone, so ask for something real:
+/// the role of the Dock, which is always there. Only a refusal counts; a slow Dock says nothing about us.
+func axAnswers() -> Bool {
+    guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return true }
+    let el = AXUIElementCreateApplication(dock.processIdentifier)
+    AXUIElementSetMessagingTimeout(el, 0.5)
+    var role: CFTypeRef?
+    return AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &role) != .apiDisabled
+}
+
+/// Reports when anyone's Accessibility grant changes. macOS posts this a moment before the new answer is in, hence twice.
+func watchTrust() {
+    DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { _ in
+        for delay in [0.3, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { emit(["event": "trust"]) }
+        }
+    }
 }
 
 func axString(_ el: AXUIElement, _ attr: String) -> String? {
@@ -522,6 +542,7 @@ func dispatch(_ msg: [String: Any]) {
 setvbuf(stdout, nil, _IOLBF, 0)
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
+watchTrust()
 
 let worker = DispatchQueue(label: "helper.worker")
 Thread.detachNewThread {

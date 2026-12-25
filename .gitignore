@@ -1,9 +1,7 @@
 node_modules
 dist
+build
+release
 helper/.build
 *.log
 .DS_Store
-release
-target
-src-tauri/gen
-src-tauri/binaries

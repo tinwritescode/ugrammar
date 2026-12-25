@@ -1,7 +1,7 @@
-// Renders src-tauri/icons/icon.svg into icon.icns for the bundle and icon.png for the window icon.
+// Renders packaging/icon.svg into icon.icns for the app bundle and icon.png for the README and the site.
 import AppKit
 
-let dir = URL(fileURLWithPath: "src-tauri/icons")
+let dir = URL(fileURLWithPath: "packaging")
 guard let image = NSImage(contentsOf: dir.appendingPathComponent("icon.svg")) else { fatalError("cannot read icon.svg") }
 
 func png(_ side: Int, to url: URL) {
@@ -14,6 +14,8 @@ func png(_ side: Int, to url: URL) {
     NSGraphicsContext.restoreGraphicsState()
     try! rep.representation(using: .png, properties: [:])!.write(to: url)
 }
+
+png(512, to: dir.appendingPathComponent("icon.png"))
 
 let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("ugrammar.iconset")
 try? FileManager.default.removeItem(at: iconset)
@@ -28,4 +30,3 @@ iconutil.arguments = ["-c", "icns", iconset.path, "-o", dir.appendingPathCompone
 try! iconutil.run()
 iconutil.waitUntilExit()
 precondition(iconutil.terminationStatus == 0, "iconutil failed")
-png(512, to: dir.appendingPathComponent("icon.png"))

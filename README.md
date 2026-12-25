@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon.png" width="112" alt="ugrammar icon">
+<img src="packaging/icon.png" width="112" alt="ugrammar icon">
 
 # ugrammar
 
@@ -63,22 +63,25 @@ The check hotkey can be changed in Settings.
 
 ## Build from source
 
-Requires [Bun](https://bun.sh), Rust and Xcode command-line tools.
+Requires [Bun](https://bun.sh), [Go](https://go.dev) 1.27 and Xcode command-line tools. Runs on macOS 13 or later.
 
 ```bash
 bun install
 bun run dev        # builds the Swift helper and the web UI, then launches the app
-bun run test       # Rust tests for core/ and src-tauri/
-bun run typecheck  # checks the UI
+bun run test       # Go tests, with the race detector
+bun run check      # go vet and the UI's types
 ```
 
-Set `PROOFY_DEBUG=1` to log outcomes (never text) to `/tmp/proofy-debug.log`. Live Claude CLI test: `UGRAMMAR_LIVE_CLAUDE=1 cargo test --manifest-path core/Cargo.toml live_claude`. More in [`TESTING.md`](TESTING.md) and [`SPIKE.md`](SPIKE.md).
+Set `PROOFY_DEBUG=1` to log outcomes (never text) to `/tmp/proofy-debug.log`. Live Claude CLI test: `UGRAMMAR_LIVE_CLAUDE=1 go test -run Live ./internal/engine -v`. Set `UGRAMMAR_DATA=<folder>` to run a copy beside the installed app, with settings of its own. More in [`TESTING.md`](TESTING.md) and [`SPIKE.md`](SPIKE.md).
 
 <details>
 <summary><b>Project layout</b></summary>
 
-- `core/`: the platform-free Rust crate: settings, engine client, diff, sentence and span logic, insights.
-- `src-tauri/`: the app shell: windows and panels, the tray, the hotkey and check flow, auto-check, the helper process.
+- `main.go`: puts the parts together.
+- `internal/app/`: what the app does: the hotkey runs, check-as-you-type, the panel, permissions, updates. It sees macOS only through interfaces, so its tests run the whole app against a fake Mac.
+- `internal/desktop/`: the windows ([Wails](https://wails.io) web views), menu-bar icon, menus and notifications.
+- `internal/engine/`: the OpenAI-compatible and Claude CLI engines. `internal/helper/` talks to the Swift helper; `internal/update/` checks and installs releases.
+- `internal/{settings,history,diff,sentence,text,flow,autocheck,popover,place,i18n,ipc}/`: the platform-free logic. `internal/ipc` also writes `src/shared/bindings.ts` when its test runs.
 - `src/renderer/`: the web UI (popover, tray panel), bundled into `dist/` by `scripts/build.ts`.
 - `helper/`: the Swift sidecar: hotkey, Accessibility read and write, clipboard, Keychain. It speaks JSON lines over stdio.
 
@@ -90,11 +93,11 @@ Claude CLI settings: `claudeModel` defaults to `haiku`; an empty `claudePath` fi
 <summary><b>Packaging and releases</b></summary>
 
 ```bash
-bun run package   # -> release/ugrammar.zip (ugrammar.app, arm64, ad-hoc signed)
-bun run release   # -> release/: signed app zips, ugrammar.app.tar.gz, its .sig, latest.json
+bun run package   # -> build/ugrammar.app (arm64, ad-hoc signed)
+bun run release   # -> release/: signed app zips, ugrammar.app.tar.gz, latest.json
 ```
 
-`bun run release` signs with the self-signed certificate in `~/.ugrammar-signing` (`key.pem`, `cert.pem`) through `rcodesign` (`cargo install apple-codesign`), and signs the updater archive with `updater.key`. Accessibility grants follow the certificate, so they survive updates; an ad-hoc build loses them.
+The version is the one in `package.json`. `bun run release` signs with the self-signed certificate in `~/.ugrammar-signing` (`key.pem`, `cert.pem`) through `rcodesign` (`cargo install apple-codesign`), and signs the updater archive with `updater.key`, after checking that installed apps trust that key. Accessibility grants follow the certificate, so they survive updates; an ad-hoc build loses them.
 
 Upload everything in `release/` to the GitHub release tagged `v<version>`. Installed apps read `latest.json` from the latest release every six hours, install the update in place, and offer a restart from the menu bar panel.
 

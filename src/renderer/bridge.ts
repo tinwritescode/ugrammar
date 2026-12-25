@@ -1,34 +1,35 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getVersion } from "@tauri-apps/api/app";
-import type { PopoverPayload, ProofyApi, TrayState } from "../shared/ipc";
+import { Call, Events } from "@wailsio/runtime";
+import type { ProofyApi } from "../shared/ipc";
+
+// Methods of the Go side's app.API. Their argument and result types are generated into src/shared/bindings.ts.
+const call = (method: string, ...args: unknown[]) => Call.ByName(`github.com/tinwritescode/ugrammar/internal/app.API.${method}`, ...args);
 
 export const proofy: ProofyApi = {
   onPopover: (cb) => {
-    void listen<PopoverPayload>("popover:show", (e) => cb(e.payload));
+    Events.On("popover:show", (e) => cb(e.data));
     // The first show can land before this listener is registered.
-    void invoke<PopoverPayload | null>("popover_current").then((p) => p && cb(p));
+    void call("PopoverCurrent").then((p) => p && cb(p));
   },
-  popoverAction: (action) => void invoke("popover_action", { action }),
-  pendingAction: (id, action) => void invoke("pending_action", { id, action }),
-  addWord: (word) => void invoke("add_word", { word }),
-  popoverSkip: (fixes) => void invoke("popover_skip", { fixes }),
-  popoverResize: (height, width) => void invoke("popover_resize", { height, width }),
-  checkUpdate: () => void invoke("check_update_now"),
-  clearInsights: () => invoke("clear_insights"),
-  saveSettings: (patch) => invoke("save_settings", { patch }),
-  setLaunchAtLogin: (enabled) => invoke("set_launch_at_login", { enabled }),
-  setApiKey: (key) => invoke("set_api_key", { key }),
-  testConnection: (draft) => invoke("test_connection", { draft }),
-  pickApp: () => invoke("pick_app"),
-  appInfo: (ids) => invoke("app_info", { ids }),
-  getTray: () => invoke("get_tray"),
-  onTray: (cb) => void listen<TrayState>("tray:state", (e) => cb(e.payload)),
-  trayAction: (action) => void invoke("tray_action", { action }),
-  trayResize: (height) => void invoke("tray_resize", { height }),
-  appVersion: getVersion,
-  checkPermissions: () => invoke("check_permissions"),
-  pinTray: (pinned) => void invoke("pin_tray", { pinned }),
-  dragApp: () => void invoke("drag_app"),
-  onOpenPermissions: (cb) => void listen("tray:open_permissions", () => cb()),
+  popoverAction: (action) => void call("PopoverAction", action),
+  pendingAction: (id, action) => void call("PendingAction", id, action),
+  addWord: (word) => void call("AddWord", word),
+  popoverSkip: (fixes) => void call("PopoverSkip", fixes),
+  popoverResize: (height, width) => void call("PopoverResize", height, width ?? 0),
+  checkUpdate: () => void call("CheckUpdate"),
+  clearInsights: () => call("ClearInsights"),
+  saveSettings: (patch) => call("SaveSettings", patch),
+  setLaunchAtLogin: (enabled) => call("SetLaunchAtLogin", enabled),
+  setApiKey: (key) => call("SetAPIKey", key),
+  testConnection: (draft) => call("TestConnection", draft),
+  pickApp: () => call("PickApp").then((id) => id || null),
+  appInfo: (ids) => call("AppInfo", ids),
+  getTray: () => call("GetTray"),
+  onTray: (cb) => void Events.On("tray:state", (e) => cb(e.data)),
+  trayAction: (action) => void call("TrayAction", action),
+  trayResize: (height) => void call("TrayResize", height),
+  appVersion: () => call("AppVersion"),
+  checkPermissions: () => call("CheckPermissions"),
+  pinTray: (pinned) => void call("PinTray", pinned),
+  dragApp: () => void call("DragApp"),
+  onOpenPermissions: (cb) => void Events.On("tray:open_permissions", () => cb()),
 };
