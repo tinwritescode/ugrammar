@@ -195,13 +195,14 @@ func readError(t *i18n.Strings, err error) string {
 	return i18n.Fill(t.ReadFailed, "code", err.Error())
 }
 
-// writeFailed keeps the fix on the clipboard so the wait is not lost, and says so only if that worked.
+// writeFailed keeps the fix on the clipboard so the wait is not lost, and says so only if that worked. What the
+// user has just copied stays there instead.
 func writeFailed(d Deps, t *i18n.Strings, err error, corrected string) Outcome {
 	msg := i18n.Fill(t.WriteFailed, "code", err.Error())
 	if errors.Is(err, helper.FocusChanged) {
 		msg = t.FocusChanged
 	}
-	if d.CopyText(corrected) == nil {
+	if !errors.Is(err, helper.ClipboardChanged) && d.CopyText(corrected) == nil {
 		msg += " " + t.FixOnClipboard
 	}
 	d.Notify(msg)

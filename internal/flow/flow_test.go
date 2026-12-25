@@ -147,6 +147,8 @@ func TestRun(t *testing.T) {
 			append(slices.Clone(checked), "rest", "diff "+after, "copy "+after, "notify "+focusLost+" "+en.FixOnClipboard)},
 		"quick write fails": {func(f *fake) { f.quickFix, f.writeErr = true, helper.FocusChanged }, "", WriteFailed,
 			append(slices.Clone(checked), "rest", "hide", "copy "+after, "notify "+focusLost+" "+en.FixOnClipboard)},
+		"write fails, for something was just copied": {func(f *fake) { f.writeErr = helper.ClipboardChanged }, "", WriteFailed,
+			append(slices.Clone(checked), "rest", "diff "+after, "notify "+i18n.Fill(en.WriteFailed, "code", "clipboard_changed"))},
 		"write and copy fail": {func(f *fake) { f.writeErr, f.copyErr = helper.FocusChanged, errors.New("boom") }, "", WriteFailed,
 			append(slices.Clone(checked), "rest", "diff "+after, "notify "+focusLost)},
 	} {

@@ -418,6 +418,11 @@ func TestPausingStopsAutoCheck(t *testing.T) {
 		}
 		a.Menu(menuPause)
 		until(t, "the popup", d, d.diffUp)
+		a.setStatus(ipc.Failed, "signed out")
+		a.Menu(menuPause)
+		if d.bar.title != "ug⏸" {
+			t.Error("an old error hides the pause:", d.bar.title)
+		}
 	})
 }
 

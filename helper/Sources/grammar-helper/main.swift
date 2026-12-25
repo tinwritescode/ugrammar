@@ -382,7 +382,7 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
     if applied { sleepMs(60); applied = rangeHolds(el, loc, text) }
     if !applied {
         guard selectedRange(el).map({ $0.location == loc && $0.length == len }) ?? false else {
-            return reply(id, false, ["error": "range_unsupported"])
+            return giveUp("range_unsupported")
         }
         if let problem = clipboardPaste(text, msg) { return giveUp(problem) }
         guard rangeHolds(el, loc, text) else { return reply(id, false, ["error": "write_ignored"]) }

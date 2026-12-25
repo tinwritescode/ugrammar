@@ -189,7 +189,8 @@ func (a *App) noteHealth(ctx context.Context, err error) {
 		return
 	}
 	a.health.failures++
-	show := a.health.failures >= needed && a.status != ipc.Checking // a hotkey run reports for itself
+	// A hotkey run reports for itself, and a missing permission matters more.
+	show := a.health.failures >= needed && a.status != ipc.Checking && a.trusted
 	tell := show && !slices.Contains(a.health.told, e.Kind)
 	if tell {
 		a.health.told = append(a.health.told, e.Kind)

@@ -25,14 +25,15 @@ func NewClient(t Transport) *Client { return &Client{t} }
 type Error string
 
 const (
-	NotTrusted   Error = "accessibility_not_trusted"
-	ExcludedApp  Error = "excluded_app"
-	SecureField  Error = "secure_field"
-	NoSelection  Error = "no_selection"
-	FocusChanged Error = "focus_changed"
-	NotRunning   Error = "helper_not_running" // not up (yet), or it died while asked
-	TimedOut     Error = "helper_timeout"
-	BadReply     Error = "bad_reply" // does not match the protocol
+	NotTrusted       Error = "accessibility_not_trusted"
+	ExcludedApp      Error = "excluded_app"
+	SecureField      Error = "secure_field"
+	NoSelection      Error = "no_selection"
+	FocusChanged     Error = "focus_changed"
+	ClipboardChanged Error = "clipboard_changed"  // something else was copied just before the paste
+	NotRunning       Error = "helper_not_running" // not up (yet), or it died while asked
+	TimedOut         Error = "helper_timeout"
+	BadReply         Error = "bad_reply" // does not match the protocol
 )
 
 func (e Error) Error() string { return string(e) }

@@ -1,6 +1,6 @@
 import type { Lang, PermissionId, StatusKind, UpdateNote } from "../shared/ipc";
 
-/** The `[kind]` the engine tags each note's reason with (see `explain_prompt` in core). */
+/** The `[kind]` the engine tags each note's reason with (see `buildPrompt` in internal/engine/prompt.go). */
 export type FixKind = "grammar" | "spelling" | "punctuation" | "word" | "style";
 
 /** Words in the HTML: `data-i18n` sets text, `data-i18n-label` sets title and aria-label, `data-i18n-ph` sets placeholder. */

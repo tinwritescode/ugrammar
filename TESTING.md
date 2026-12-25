@@ -34,7 +34,7 @@ Automated: `bun run test` and `bun run check`.
 - [ ] Slow endpoint (>10 s): timeout error, text unchanged.
 
 ## Settings (menu bar → Settings…)
-- [ ] Defaults: endpoint `http://localhost:20128/v1`, model `cx/gpt-6-luna`.
+- [ ] Defaults: endpoint `http://localhost:20128/v1`, model `xpiki/gpt-6.1-sol`.
 - [ ] **Test connection** ✓ with defaults; ✕ with a bad endpoint, message shown.
 - [ ] Change model → Save → `~/Library/Application Support/ugrammar/settings.json` updated → relaunch keeps it.
 - [ ] API key: enter, Save → "(stored in Keychain)"; `grep -i key settings.json` finds no secret; Keychain Access has item "Proofy / api-key".

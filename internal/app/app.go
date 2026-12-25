@@ -288,8 +288,11 @@ func (a *App) editSettings(edit func(settings.Settings) settings.Patch) {
 	if before.Hotkey.Label() != after.Hotkey.Label() {
 		go a.registerHotkeys()
 	}
-	// A running check shows its own status, and an error stays until the engine that made it is replaced.
-	a.restIf(func(now ipc.StatusKind) bool { return now != ipc.Checking && (now != ipc.Failed || newEngine) })
+	// A running check shows its own status, and an error stays until the engine that made it is replaced, or
+	// the user pauses.
+	a.restIf(func(now ipc.StatusKind) bool {
+		return now != ipc.Checking && (now != ipc.Failed || newEngine || after.Paused)
+	})
 }
 
 func (a *App) registerHotkeys() {
@@ -394,27 +397,22 @@ func (a *App) setStatus(kind ipc.StatusKind, message string) {
 	a.refreshMenuBar()
 }
 
-// resting is the status for when nothing is going on.
-func (a *App) resting() (ipc.StatusKind, string) {
-	s := a.settings()
-	switch {
-	case s.Paused:
-		return ipc.Paused, ""
-	case !a.isTrusted():
-		return ipc.NeedsPermission, s.Strings().GrantAX
-	default:
-		return ipc.Idle, ""
-	}
-}
+// rest shows the status for when nothing is going on.
+func (a *App) rest() { a.restIf(func(ipc.StatusKind) bool { return true }) }
 
-func (a *App) rest() { a.setStatus(a.resting()) }
-
-// restIf is rest for a status that may be replaced. It looks and sets in one step: a hotkey run can start any time.
+// restIf is rest for a status that may be replaced. It looks and sets in one step: a hotkey run, a pause or a
+// lost permission can come at any time.
 func (a *App) restIf(may func(now ipc.StatusKind) bool) {
-	kind, message := a.resting()
 	a.mu.Lock()
 	if may(a.status) {
-		a.status, a.statusMessage = kind, message
+		switch s := a.settings(); {
+		case s.Paused:
+			a.status, a.statusMessage = ipc.Paused, ""
+		case !a.trusted:
+			a.status, a.statusMessage = ipc.NeedsPermission, s.Strings().GrantAX
+		default:
+			a.status, a.statusMessage = ipc.Idle, ""
+		}
 	}
 	a.mu.Unlock()
 	a.refreshMenuBar()
