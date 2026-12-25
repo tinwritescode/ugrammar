@@ -24,6 +24,12 @@ type keys struct{ accept, dismiss bool }
 
 func always(*popover.Session) bool { return true }
 
+// notLoading keeps "Checking…" up when the hotkey is pressed again: that run goes on.
+func notLoading(s *popover.Session) bool {
+	p := s.Showing()
+	return p == nil || p.Kind != ipc.Loading
+}
+
 // openPopover shows p over whatever was up, if allow still says so once it is its turn.
 func (a *App) openPopover(p ipc.PopoverPayload, at place.Anchor, k keys, allow func(*popover.Session) bool) (popover.Ticket, <-chan popover.Answer, bool) {
 	p.Lang = a.settings().Lang()
@@ -102,7 +108,7 @@ func (a *App) showMessageIf(message string, at place.Anchor, allow func(*popover
 
 // expirePopup closes an untouched popup; the wait starts over while the mouse is on it.
 func (a *App) expirePopup(t popover.Ticket) {
-	for current := true; current; {
+	for current := true; current && a.ctx.Err() == nil; {
 		a.sleep(popupIdle)
 		mouse := a.Shell.Cursor()
 		hovered := false
@@ -133,7 +139,7 @@ func (a *App) helperEvent(e helper.Event) {
 
 // toneMenu lets the user pick how to rewrite, over the app they are writing in.
 func (a *App) toneMenu() {
-	a.ClosePopover(ipc.Later)
+	a.closePopoverIf(ipc.Later, notLoading)
 	t := a.settings().Strings()
 	items := []MenuItem{{ID: "title", Label: t.RewriteAs, Disabled: true}}
 	labels := map[settings.Tone]string{
@@ -158,7 +164,7 @@ func (a *App) toneMenu() {
 
 // run fixes the selection, or rewrites it in a tone.
 func (a *App) run(trigger string, tone settings.Tone) {
-	a.ClosePopover(ipc.Later) // a fix still showing waits in the menu-bar list
+	a.closePopoverIf(ipc.Later, notLoading) // a fix still showing waits in the menu-bar list
 	r := a.newRun()
 	o := a.flow.Run(a.ctx, r, tone)
 	kind, message := a.currentStatus()

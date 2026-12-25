@@ -185,14 +185,16 @@ func measure(ctx context.Context, o options, model string) (eval.Run, error) {
 		if !a.NeedsJudge() {
 			return nil
 		}
-		v, err := eval.Judge(ctx, ask, *a)
-		if err != nil {
-			return fmt.Errorf("judging %s: %w", a.Case.ID, err)
+		var err error
+		if a.Verdict, err = eval.Judge(ctx, ask, *a); err != nil {
+			fmt.Fprintf(os.Stderr, "\n%s is left ungraded: %v\n", a.Case.ID, err)
 		}
-		a.Verdict = v
 		return nil
 	})
-	return run, err
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "judging stopped:", err)
+	}
+	return run, nil // the answers are paid for: a judge in trouble does not lose them
 }
 
 // fatal: the failure says nothing about the model, so the run would only mislead.

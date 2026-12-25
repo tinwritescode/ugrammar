@@ -70,13 +70,18 @@ var rows = []struct {
 	name string
 	cell func(Run) string
 }{
-	{"Mistakes fixed, nothing else touched", func(r Run) string { return count(r.Answers, hasMistake, Answer.Right).String() }},
+	{"Mistakes fixed, nothing else touched", func(r Run) string {
+		return count(r.Answers, func(a Answer) bool { return hasMistake(a) && a.graded() }, Answer.Right).String()
+	}},
 	{"– same as a known right answer", func(r Run) string { return count(r.Answers, hasMistake, Answer.exact).String() }},
 	{"– reworded a part that was right (lower is better)", func(r Run) string {
+		if r.Judge == "" {
+			return "–"
+		}
 		return count(r.Answers, func(a Answer) bool { return hasMistake(a) && (a.exact() || a.Verdict != nil) }, func(a Answer) bool { return !a.exact() && !a.Verdict.Faithful }).String()
 	}},
 	{"Correct text changed (lower is better)", func(r Run) string {
-		return count(r.Answers, isRight, func(a Answer) bool { return a.Error == "" && !a.exact() }).String()
+		return count(r.Answers, func(a Answer) bool { return isRight(a) && a.Error == "" }, func(a Answer) bool { return !a.exact() }).String()
 	}},
 	{"Names and code kept", func(r Run) string {
 		return count(r.Answers, func(a Answer) bool { return len(a.Case.Keep) > 0 && a.Error == "" }, func(a Answer) bool { return len(a.Lost()) == 0 }).String()
@@ -92,15 +97,18 @@ var rows = []struct {
 	}},
 	{"Time, half the answers within", func(r Run) string { return percentile(r.Answers, .5) }},
 	{"Time, 95% within", func(r Run) string { return percentile(r.Answers, .95) }},
-	{"Price of 1,000 fixes", func(r Run) string {
-		usd := 0.0
+	{"API price of 1,000 usable answers", func(r Run) string {
+		usd, usable := 0.0, 0
 		for _, a := range r.Answers {
-			usd += a.USD
+			usd += a.USD // a failed answer costs too
+			if a.Error == "" {
+				usable++
+			}
 		}
-		if !r.Priced || len(r.Answers) == 0 {
+		if !r.Priced || usable == 0 {
 			return "–"
 		}
-		return fmt.Sprintf("$%.2f", usd/float64(len(r.Answers))*1000)
+		return fmt.Sprintf("$%.2f", usd/float64(usable)*1000)
 	}},
 }
 
@@ -136,6 +144,8 @@ func Failures(r Run) string {
 		what := "NOT RIGHT"
 		if a.Right() {
 			what = "reasons"
+		} else if !a.graded() {
+			what = "NOT GRADED"
 		}
 		fmt.Fprintf(&b, "%s [%s]\n  text:   %q\n", a.Case.ID, what, a.Case.Text)
 		if a.Error != "" {

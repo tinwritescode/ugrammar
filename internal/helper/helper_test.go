@@ -214,4 +214,7 @@ func TestRealHelper(t *testing.T) {
 	if err := NewClient(p).call("no_such_cmd", nil, 2*time.Second, nil); err == nil || err.Error() != "unknown_command" {
 		t.Error(err)
 	}
+	if err := NewClient(p).call("status", map[string]any{"expires": 1}, 2*time.Second, nil); err == nil || err.Error() != "expired" {
+		t.Error("a command read too late ran:", err)
+	}
 }

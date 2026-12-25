@@ -487,4 +487,8 @@ window.addEventListener("focus", () => { panel.style.animation = "none"; void pa
 document.addEventListener("visibilitychange", () => document.hidden && showView("main"));
 // Catches a grant made in System Settings while the permissions screen is open.
 setInterval(pollPermissions, 1500);
-proofy.getTray().then(render);
+proofy.getTray().then((s) => {
+  render(s);
+  // The launch may have asked for the permissions screen before this page was listening.
+  if (!s.permissions[0]?.granted) showView("permissions");
+});

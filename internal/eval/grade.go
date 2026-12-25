@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -58,12 +59,12 @@ func (a Answer) exact() bool {
 	if len(a.Case.Good) == 0 {
 		return a.Output == a.Case.Text
 	}
-	for _, g := range a.Case.Good {
-		if strings.TrimSpace(a.Output) == g {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(a.Case.Good, a.Output)
+}
+
+// graded is false for an answer only a judge could settle, when none did.
+func (a Answer) graded() bool {
+	return a.Error != "" || a.exact() || a.Verdict != nil || isRight(a) || len(a.Lost()) > 0
 }
 
 // Lost is what the answer had to keep and did not.

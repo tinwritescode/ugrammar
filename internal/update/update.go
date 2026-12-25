@@ -132,7 +132,7 @@ func (c *Client) Install(ctx context.Context, r Release) error {
 	}
 
 	// Next to the app, so that the swap stays on one volume.
-	parent, name := filepath.Split(c.bundle)
+	parent := filepath.Dir(c.bundle)
 	if old, err := filepath.Glob(filepath.Join(parent, stagingPrefix+"*")); err == nil {
 		for _, dir := range old {
 			_ = os.RemoveAll(dir) // left by a crash
@@ -146,7 +146,7 @@ func (c *Client) Install(ctx context.Context, r Release) error {
 	if err := unpack(archive, staging); err != nil {
 		return fmt.Errorf("unpack: %w", err)
 	}
-	fresh := filepath.Join(staging, name)
+	fresh := filepath.Join(staging, "ugrammar.app") // whatever the user calls the installed one
 	if err := c.inspect(ctx, fresh, r); err != nil {
 		return err
 	}

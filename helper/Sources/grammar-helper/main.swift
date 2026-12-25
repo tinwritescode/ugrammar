@@ -13,6 +13,7 @@ import Security
 //      {"cmd":"app_info","ids":["bundle.id"]} -> {"apps":[{"id":"..","name":"..","icon":"<base64 png>"}]}
 //      {"cmd":"activate","pid":123}
 //      {"id":4,"cmd":"copy","text":".."} -> sets the clipboard text; no paste, previous contents are not restored
+//      Any of them may have "expires", in Unix ms: read later than that, it is not run.
 // Out: {"id":1,"ok":true,...} | {"id":1,"ok":false,"error":"..."} | {"event":"hotkey","slot":1}
 //      {"event":"trust"} -> the Accessibility list changed, maybe not for us: ask for "status"
 
@@ -518,6 +519,9 @@ func handleAppInfo(_ id: Any?, _ msg: [String: Any]) {
 
 func dispatch(_ msg: [String: Any]) {
     let id = msg["id"]
+    if let expires = msg["expires"] as? Double, Date().timeIntervalSince1970 * 1000 > expires {
+        return reply(id, false, ["error": "expired"])
+    }
     switch msg["cmd"] as? String ?? "" {
     case "status":
         reply(id, true, ["trusted": axTrusted(), "version": 1])

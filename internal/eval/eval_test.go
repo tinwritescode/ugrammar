@@ -54,19 +54,20 @@ func TestJudge(t *testing.T) {
 }
 
 func TestReport(t *testing.T) {
-	r := Run{Label: "x", Priced: true, Answers: []Answer{
+	r := Run{Label: "x", Judge: "j", Priced: true, Answers: []Answer{
 		{Case: wrong, Output: "Nam goes home.", Ms: 1000, USD: 0.002},
 		{Case: wrong, Output: "Nam heads home.", Verdict: &Verdict{Fixed: true, Why: "reworded"}, Ms: 3000},
+		{Case: wrong, Output: "Nam went home.", Ms: 2000},
 		{Case: right, Output: "Nam went home.", Ms: 2000},
 		{Case: right, Error: "Timed out", Ms: 60000},
 	}}
 	table := Table([]Run{r})
-	for _, want := range []string{"fixed, nothing else touched | 50% (1/2, 9–91)", "was right (lower is better) | 50% (1/2", "Correct text changed (lower is better) | 50% (1/2", "No usable answer (lower is better) | 25% (1/4", "half the answers within | 2.00 s", "95% within | 3.00 s", "$0.50"} {
+	for _, want := range []string{"fixed, nothing else touched | 50% (1/2, 9–91)", "was right (lower is better) | 50% (1/2", "Correct text changed (lower is better) | 100% (1/1", "No usable answer (lower is better) | 20% (1/5", "half the answers within | 2.00 s", "95% within | 3.00 s", "$0.50"} {
 		if !strings.Contains(table, want) {
 			t.Errorf("no %q in\n%s", want, table)
 		}
 	}
-	if f := Failures(r); strings.Count(f, "NOT RIGHT") != 3 || !strings.Contains(f, "judge:  reworded") {
+	if f := Failures(r); strings.Count(f, "NOT RIGHT") != 3 || !strings.Contains(f, "NOT GRADED") || !strings.Contains(f, "judge:  reworded") {
 		t.Errorf("failures:\n%s", f)
 	}
 }

@@ -61,7 +61,7 @@ type site struct {
 func newSite(t *testing.T, version string, archive []byte) *site {
 	t.Helper()
 	key := minisign.Generate()
-	s := &site{archive: archive, bundle: filepath.Join(t.TempDir(), "ugrammar.app")}
+	s := &site{archive: archive, bundle: filepath.Join(t.TempDir(), "ugrammar 2.app")}
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

@@ -129,8 +129,11 @@ static NSMenu *menuFrom(const char *json, UGMenuTarget *target) {
 }
 
 bool ug_popup_menu(const char *json) {
-	UGMenuTarget *target = [UGMenuTarget new];
-	target.picked = ^(NSString *id) { ugPopupPicked((char *)id.UTF8String); };
+	static UGMenuTarget *target; // kept: AppKit may send the action after the menu has closed
+	if (!target) {
+		target = [UGMenuTarget new];
+		target.picked = ^(NSString *id) { ugPopupPicked((char *)id.UTF8String); };
+	}
 	return [menuFrom(json, target) popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil];
 }
 
@@ -173,8 +176,9 @@ void ug_status_set(const char *title, const char *tooltip, const char *menu) {
 bool ug_status_rect(ug_rect *out) {
 	NSWindow *w = status.item.button.window;
 	// A full menu bar, or a menu bar app that hides icons, parks it off every screen; and a new icon is not
-	// in the menu bar yet.
-	if (!w || !w.screen || NSMidY(w.frame) < NSMaxY(w.screen.visibleFrame)) return false;
+	// in the menu bar yet. visibleFrame would not do: it reaches the top when the menu bar hides itself.
+	const CGFloat tallestMenuBar = 64;
+	if (!w || !w.screen || NSMidY(w.frame) < NSMaxY(w.screen.frame) - tallestMenuBar) return false;
 	*out = flipped(w.frame);
 	return true;
 }
@@ -245,7 +249,8 @@ bool ug_notify(const char *title, const char *body) {
 	if (!NSBundle.mainBundle.bundleIdentifier) return false; // the center throws without one
 	static UGNotifications *delegate;
 	UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-	if (!delegate) center.delegate = delegate = [UGNotifications new];
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{ center.delegate = delegate = [UGNotifications new]; });
 
 	UNMutableNotificationContent *content = [UNMutableNotificationContent new];
 	content.title = str(title);

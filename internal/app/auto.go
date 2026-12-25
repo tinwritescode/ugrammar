@@ -29,9 +29,13 @@ func (a *App) syncAuto() {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.stopAuto = cancel
+	a.mu.Lock()
+	a.autoCtx = ctx
+	a.mu.Unlock()
 	go a.watch(ctx)
 }
 
+// stopAutoLocked cancels before it takes mu, so whoever finds ctx alive under mu may still use the checker.
 func (a *App) stopAutoLocked() {
 	if a.stopAuto == nil {
 		return
@@ -66,9 +70,13 @@ func (a *App) watch(ctx context.Context) {
 			a.noticeTrust(!missing)
 		}
 		a.mu.Lock()
+		if ctx.Err() != nil {
+			a.mu.Unlock()
+			return
+		}
 		fx := a.checker.Snapshot(snap, err, time.Now())
 		a.mu.Unlock()
-		a.apply(ctx, fx)
+		a.apply(fx)
 		select {
 		case <-ctx.Done():
 			return
@@ -77,17 +85,24 @@ func (a *App) watch(ctx context.Context) {
 	}
 }
 
-func (a *App) apply(ctx context.Context, fx autocheck.Effects) {
+func (a *App) apply(fx autocheck.Effects) {
 	for _, line := range fx.Log {
 		a.Log("auto " + line)
 	}
 	if fx.Hide != 0 {
-		a.closePopoverIf(ipc.Later, func(s *popover.Session) bool { return s.ReleaseAuto(fx.Hide) })
+		a.closePopoverIf(ipc.Later, func(s *popover.Session) bool {
+			p := s.Showing() // a hotkey run's popover may have just replaced it
+			return s.ReleaseAuto(fx.Hide) && p != nil && p.Kind == ipc.Diff && !p.Esc
+		})
 	}
 	if fx.Show != nil {
 		go a.showSentence(*fx.Show)
 	}
 	if fx.Check != nil {
+		// Not the caller's context: a check called off for a new engine hands on a sentence meant for that one.
+		a.mu.Lock()
+		ctx := a.autoCtx
+		a.mu.Unlock()
 		go a.checkSentence(ctx, *fx.Check)
 	}
 	a.checkerChanged()
@@ -95,15 +110,14 @@ func (a *App) apply(ctx context.Context, fx autocheck.Effects) {
 
 func (a *App) checkSentence(ctx context.Context, j autocheck.Job) {
 	r, err := a.check(ctx, j.Sentence, "", j.BundleID(), engine.Background)
+	a.noteHealth(ctx, err)
+	a.mu.Lock()
 	if ctx.Err() != nil {
 		err = ctx.Err() // turned off, or meant for an engine no longer in use
-	} else {
-		a.noteHealth(err)
 	}
-	a.mu.Lock()
 	fx := a.checker.CheckDone(j, r, err, time.Now())
 	a.mu.Unlock()
-	a.apply(ctx, fx)
+	a.apply(fx)
 }
 
 // checkerView is the part of the checker that the menu bar and the panel show.
@@ -145,10 +159,15 @@ type health struct {
 // noisy failures come and go by themselves; one alone is not worth a word.
 const noisyFailures = 2
 
-func (a *App) noteHealth(err error) {
+// noteHealth takes how a check went, unless ctx says it was called off.
+func (a *App) noteHealth(ctx context.Context, err error) {
 	if err == nil {
 		a.mu.Lock()
-		recovered := a.health.failures > 0 && a.status == ipc.Failed
+		if ctx.Err() != nil {
+			a.mu.Unlock()
+			return
+		}
+		recovered := a.status == ipc.Failed // by a hotkey run too: the engine answers again
 		a.health = health{}
 		a.mu.Unlock()
 		if recovered {
@@ -165,20 +184,27 @@ func (a *App) noteHealth(err error) {
 	case engine.ClaudeMissing, engine.ClaudeLogin, engine.ClaudeLimit, engine.ClaudeModel:
 		needed = 1 // only the user can fix these
 	}
+	t := a.settings().Strings()
+	message := engine.Explain(err, t)
 	a.mu.Lock()
+	if ctx.Err() != nil {
+		a.mu.Unlock()
+		return
+	}
 	a.health.failures++
 	show := a.health.failures >= needed && a.status != ipc.Checking // a hotkey run reports for itself
 	tell := show && !slices.Contains(a.health.told, e.Kind)
 	if tell {
 		a.health.told = append(a.health.told, e.Kind)
 	}
+	if show {
+		a.status, a.statusMessage = ipc.Failed, message
+	}
 	a.mu.Unlock()
 	if !show {
 		return
 	}
-	t := a.settings().Strings()
-	message := engine.Explain(err, t)
-	a.setStatus(ipc.Failed, message)
+	a.refreshMenuBar()
 	if tell {
 		a.notify(i18n.Fill(t.AutoCheckFailed, "msg", message))
 	}

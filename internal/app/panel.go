@@ -233,11 +233,14 @@ func (a *App) PanelBlurred() {
 
 // IconClicked opens or closes the panel.
 func (a *App) IconClicked() {
+	a.panelMu.Lock() // the blur of this same click may still be closing it
+	visible := a.Shell.Visible(Panel)
 	a.mu.Lock()
 	justHidden := time.Since(a.panel.hiddenAt) < reopenAfter
 	a.mu.Unlock()
+	a.panelMu.Unlock()
 	switch {
-	case a.Shell.Visible(Panel):
+	case visible:
 		a.hidePanel()
 	case !justHidden:
 		a.openPanel(!a.isTrusted())

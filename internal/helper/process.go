@@ -148,6 +148,7 @@ func failure(e Error) []byte {
 // Request sends one command and returns its reply object. It never fails: trouble on the way comes back as
 // {"ok":false,"error":…}, like the helper's own errors. It waits, within timeout, for a helper still starting.
 func (p *Process) Request(cmd string, args map[string]any, timeout time.Duration) []byte {
+	expires := time.Now().Add(timeout).UnixMilli()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	p.mu.Lock()
@@ -171,7 +172,8 @@ func (p *Process) Request(cmd string, args map[string]any, timeout time.Duration
 	p.pending[id] = reply
 	p.mu.Unlock()
 
-	msg := map[string]any{"id": id, "cmd": cmd}
+	// A stuck helper reads this late: it must not write over text long after the user was told it failed.
+	msg := map[string]any{"id": id, "cmd": cmd, "expires": expires}
 	for k, v := range args {
 		msg[k] = v
 	}

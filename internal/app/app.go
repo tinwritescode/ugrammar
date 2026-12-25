@@ -141,6 +141,7 @@ type App struct {
 	statusMessage string
 	session       popover.Session
 	checker       *autocheck.Checker
+	autoCtx       context.Context // of the check-as-you-type that runs now, or ran last
 	health        health
 	// What the menu bar last showed of the checker.
 	checkerSeen checkerView
@@ -409,6 +410,12 @@ func (a *App) rest() {
 		a.setStatus(ipc.NeedsPermission, s.Strings().GrantAX)
 	default:
 		a.setStatus(ipc.Idle, "")
+	}
+}
+
+func (a *App) clearFailure() {
+	if kind, _ := a.currentStatus(); kind == ipc.Failed {
+		a.rest()
 	}
 }
 

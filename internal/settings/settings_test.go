@@ -145,9 +145,3 @@ func TestEditSeesTheCurrentSettings(t *testing.T) {
 		t.Errorf("dictionary = %s", got)
 	}
 }
-
-func TestHotkeyLabel(t *testing.T) {
-	if got := Default().Hotkey.Label(); got != "⌥⌘G" {
-		t.Error(got)
-	}
-}

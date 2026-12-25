@@ -69,7 +69,12 @@ func (p *API) SetLaunchAtLogin(on bool) {
 }
 
 func (p *API) SetAPIKey(key string) {
-	p.a.saveAPIKey(key)
+	if p.a.saveAPIKey(key) {
+		// What failed with the old key may work with this one.
+		p.a.engineChanged()
+		p.a.syncAuto()
+		p.a.clearFailure()
+	}
 	p.a.refreshMenuBar()
 }
 
@@ -86,9 +91,7 @@ func (p *API) TestConnection(d ipc.EngineDraft) ipc.ConnectionStatus {
 	if err != nil {
 		return ipc.ConnectionStatus{Message: engine.Explain(err, s.Strings())}
 	}
-	if kind, _ := p.a.currentStatus(); kind == ipc.Failed {
-		p.a.rest()
-	}
+	p.a.clearFailure()
 	return ipc.ConnectionStatus{OK: true, Message: message}
 }
 
