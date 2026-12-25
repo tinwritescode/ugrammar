@@ -366,6 +366,8 @@ func handleReplaceRange(_ id: Any?, _ msg: [String: Any]) {
           AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, sel) == .success else {
         return reply(id, false, ["error": "range_unsupported"])
     }
+    // An app that is slow to answer can use up the time on the way here.
+    guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
     var method = "ax"
     var applied = AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFTypeRef) == .success
     // Chromium contenteditables (Electron apps, web pages) report success but ignore the write.
@@ -407,6 +409,7 @@ func handleWrite(_ id: Any?, _ msg: [String: Any]) {
     if method == "ax", let el = focusedElement(), !isSecure(el) {
         var settable: DarwinBoolean = false
         if AXUIElementIsAttributeSettable(el, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue {
+            guard !expired(msg) else { return reply(id, false, ["error": "expired"]) }
             let r = AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
             if r == .success {
                 // Some apps report success but ignore the write; verify selection changed.
